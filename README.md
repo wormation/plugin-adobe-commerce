@@ -337,8 +337,9 @@ E2E_PROVIDER_BUNDLES="$PWD/../plugin-adobe-commerce/target/shared" just test-e2e
 Prerequisites: Rust 1.99 with `rustup target add wasm32-unknown-unknown`,
 `cargo install wasm-tools --version 1.264.0 --locked`, Python 3.11+, and
 `wormation-server` on `PATH` (or `WORMATION_SERVER=/abs/path/to/wormation-server`).
-The Commerce node and order-sync fixture use [Wormation Plugin SDK 0.1.1](https://crates.io/crates/wormation-plugin-sdk/0.1.1)
-with the `guest` feature and WIT `wormation:node@0.2.0`.
+The Commerce node and order-sync fixture use [Wormation Plugin SDK 0.3.0](https://crates.io/crates/wormation-plugin-sdk/0.3.0)
+with the `guest` and `forms` features and WIT `wormation:node@0.2.0`.
+The native schema test validates the full operation catalogue before packing.
 Use `wormation-server` v0.23.0 or later for provider-aware packaging and checks.
 
 With [just](https://just.systems/) installed, run `just package` to build

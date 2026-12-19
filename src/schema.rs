@@ -1,15 +1,12 @@
 //! Editor form. Visibility of every operation setting is derived from the
 //! operation catalog so the form and the guest never disagree.
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
+use wormation_plugin_sdk::forms::{Field, option};
 
 use crate::ops::OPERATIONS;
 
 pub const KIND: &str = "adobecommerce.api";
-
-fn option(value: &str, label: &str) -> Value {
-    json!({ "value": value, "label": label })
-}
 
 /// Operations that use a setting.
 fn operations_using(name: &str) -> Vec<&'static str> {
@@ -20,54 +17,8 @@ fn operations_using(name: &str) -> Vec<&'static str> {
         .collect()
 }
 
-struct Field {
-    name: &'static str,
-    label: &'static str,
-    kind: &'static str,
-    default: Value,
-    placeholder: Option<&'static str>,
-    options: Option<Vec<Value>>,
-}
-
-fn field(name: &'static str, label: &'static str, kind: &'static str, default: Value) -> Field {
-    Field {
-        name,
-        label,
-        kind,
-        default,
-        placeholder: None,
-        options: None,
-    }
-}
-
-impl Field {
-    fn placeholder(mut self, text: &'static str) -> Self {
-        self.placeholder = Some(text);
-        self
-    }
-
-    fn options(mut self, options: Vec<Value>) -> Self {
-        self.options = Some(options);
-        self
-    }
-
-    fn render(self, show_if: Option<Value>) -> Value {
-        let mut map = Map::new();
-        map.insert("name".into(), self.name.into());
-        map.insert("label".into(), self.label.into());
-        map.insert("type".into(), self.kind.into());
-        map.insert("default".into(), self.default);
-        if let Some(placeholder) = self.placeholder {
-            map.insert("placeholder".into(), placeholder.into());
-        }
-        if let Some(options) = self.options {
-            map.insert("options".into(), Value::Array(options));
-        }
-        if let Some(show_if) = show_if {
-            map.insert("showIf".into(), show_if);
-        }
-        Value::Object(map)
-    }
+fn field(name: &str, label: &str, kind: &str, default: Value) -> Field {
+    Field::new(name, label, kind).default_value(default)
 }
 
 /// Settings shown for the operations that use them.
@@ -318,30 +269,30 @@ fn operation_fields() -> Vec<Field> {
 
 pub fn config_schema() -> Value {
     let mut fields = vec![
-        field("operation", "Operation", "select", json!("product.list"))
-            .options(
-                OPERATIONS
-                    .iter()
-                    .map(|op| option(op.value, op.label))
-                    .collect(),
-            )
-            .render(None),
+        Field::select(
+            "operation",
+            "Operation",
+            OPERATIONS
+                .iter()
+                .map(|op| option(op.value, op.label))
+                .collect(),
+        )
+        .default_value("product.list")
+        .render(),
     ];
     for setting in operation_fields() {
-        let mut show_if = Map::new();
-        show_if.insert("operation".into(), json!(operations_using(setting.name)));
-        if setting.name == "limit" {
-            show_if.insert("returnAll".into(), json!(["true"]));
-        }
-        if setting.name == "email" || setting.name == "websiteId" {
-            show_if.insert("id".into(), json!([""]));
-        }
-        fields.push(setting.render(Some(Value::Object(show_if))));
+        let operations = operations_using(setting.name());
+        let setting = match setting.name() {
+            "limit" => setting.when("returnAll", &["true"]),
+            "email" | "websiteId" => setting.when("id", &[""]),
+            _ => setting,
+        };
+        fields.push(setting.when("operation", &operations).render());
     }
     fields.push(
         field("scopeCode", "Store scope (PaaS)", "string", json!(""))
             .placeholder("Blank: connection; /: default; all; or {store_code}")
-            .render(None),
+            .render(),
     );
     fields.push(
         field(
@@ -350,9 +301,11 @@ pub fn config_schema() -> Value {
             "boolean",
             json!(false),
         )
-        .render(None),
+        .render(),
     );
-    json!({ "fields": fields })
+    let mut schema = json!({});
+    schema["fields"] = Value::Array(fields);
+    schema
 }
 
 #[cfg(test)]
@@ -361,7 +314,8 @@ mod tests {
 
     #[test]
     fn schema_is_valid_and_small_enough() {
-        let schema = config_schema();
+        // Keep the full catalogue check out of the fuel-limited descriptors export.
+        let schema = wormation_plugin_sdk::forms::schema(config_schema()).unwrap();
         let text = schema.to_string();
         assert!(text.len() < 32 * 1024, "form is {} bytes", text.len());
         let fields = schema["fields"].as_array().unwrap();
