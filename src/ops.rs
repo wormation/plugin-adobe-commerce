@@ -115,6 +115,8 @@ pub const OPERATIONS: &[Operation] = &[
             "sort",
             "page",
             "pageSize",
+            "restOutputMode",
+            // Read pre-2.0 configurations that only have the list selector.
             "outputMode"
         ]
     ),
@@ -1058,32 +1060,81 @@ struct Paging {
 fn wrap(value: Value, scalar_key: &str) -> Value {
     match value {
         Value::Object(_) => value,
-        other => json!({ scalar_key: other }),
+        other => Value::Object(Map::from_iter([(scalar_key.to_owned(), other)])),
     }
 }
 
-/// Turns an API response into output items.
-fn emit(value: Value, mode: OutputMode, scalar_key: &str) -> Vec<Value> {
+/// One budget per execution. Count the exact JSON encoding before allocating
+/// the per-element objects, including wrapping, escaping and separators.
+#[derive(Default)]
+struct RestBudget {
+    items: usize,
+    bytes: usize,
+}
+
+impl RestBudget {
+    fn emit(&mut self, value: Value, mode: &str) -> Result<Vec<Value>> {
+        let rows = match (mode, value) {
+            ("direct", Value::Null) => vec![json!({})],
+            ("direct", Value::Array(items)) => items,
+            ("direct", value) => vec![value],
+            ("split", value) => legacy_rows(value, OutputMode::Split),
+            (_, value) => legacy_rows(value, OutputMode::Raw),
+        };
+        if rows.len() > 100_000 - self.items {
+            return Err(Error::Execution(
+                "Custom REST output exceeds 100,000 items".into(),
+            ));
+        }
+        for row in &rows {
+            self.bytes += usize::from(self.items != 0);
+            if !row.is_object() {
+                self.bytes += r#"{"value":}"#.len();
+            }
+            serde_json::to_writer(&mut *self, row).map_err(|e| Error::Execution(e.to_string()))?;
+            if self.bytes + "[]".len() > 16 * 1024 * 1024 {
+                return Err(Error::Execution("Custom REST output exceeds 16 MiB".into()));
+            }
+            self.items += 1;
+        }
+        Ok(rows.into_iter().map(|row| wrap(row, "value")).collect())
+    }
+}
+
+impl std::io::Write for RestBudget {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.bytes += bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Named operations and saved custom requests share these projections.
+/// Leave list entries unwrapped until their count and size can be checked.
+fn legacy_rows(value: Value, mode: OutputMode) -> Vec<Value> {
     match (mode, value) {
         (OutputMode::Split, Value::Object(mut map))
             if map.get("items").is_some_and(Value::is_array) =>
         {
             match map.remove("items") {
-                Some(Value::Array(items)) => items
-                    .into_iter()
-                    .map(|item| wrap(item, scalar_key))
-                    .collect(),
+                Some(Value::Array(items)) => items,
                 _ => unreachable!(),
             }
         }
-        (OutputMode::Split, Value::Array(items)) => items
-            .into_iter()
-            .map(|item| wrap(item, scalar_key))
-            .collect(),
-        (OutputMode::Raw, Value::Array(items)) => vec![json!({ "items": items })],
-        (_, Value::Object(map)) => vec![Value::Object(map)],
-        (_, other) => vec![json!({ "result": other })],
+        (OutputMode::Split, Value::Array(items)) => items,
+        (OutputMode::Raw, array @ Value::Array(_)) => vec![wrap(array, "items")],
+        (_, other) => vec![wrap(other, "result")],
     }
+}
+
+fn emit(value: Value, mode: OutputMode, scalar_key: &str) -> Vec<Value> {
+    legacy_rows(value, mode)
+        .into_iter()
+        .map(|item| wrap(item, scalar_key))
+        .collect()
 }
 
 fn items_of(value: Value) -> Vec<Value> {
@@ -1146,6 +1197,7 @@ fn is_client_error(error: &ApiError) -> bool {
 
 pub struct Runner<'c, 't, T: Transport> {
     pub client: &'c mut Client<'t, T>,
+    rest_budget: &'c mut RestBudget,
 }
 
 impl<T: Transport> Runner<'_, '_, T> {
@@ -1862,6 +1914,14 @@ impl<T: Transport> Runner<'_, '_, T> {
     }
 
     fn rest_request(&mut self, p: &Params) -> Result<Vec<Value>> {
+        // New nodes initialize both selectors, including the hidden list
+        // default. Only fall back to outputMode for older configurations.
+        let selector = if p.raw("restOutputMode").is_some() {
+            "restOutputMode"
+        } else {
+            "outputMode"
+        };
+        let mode = p.select(selector, &["direct", "split", "raw"], "direct")?;
         let method = p.select("method", &["GET", "POST", "PUT", "DELETE", "PATCH"], "GET")?;
         let path = p.required("path", "Path")?;
         if path.contains("://") || path.starts_with("//") {
@@ -1884,7 +1944,7 @@ impl<T: Transport> Runner<'_, '_, T> {
             _ => Some(p.json("data")?.unwrap_or_else(|| json!({}))),
         };
         let result = self.client.request(&method, &path, &query, body.as_ref())?;
-        Ok(emit(result, p.output_mode()?, "value"))
+        self.rest_budget.emit(result, &mode)
     }
 
     fn customer_confirm(&mut self, p: &Params) -> Result<Vec<Value>> {
@@ -2189,6 +2249,7 @@ pub fn execute<T: Transport>(
         items.iter().collect()
     };
     let mut output = Vec::new();
+    let mut rest_budget = RestBudget::default();
     for (index, item) in targets.into_iter().enumerate() {
         let _span = crate::telemetry::item();
         let params = Params::new(config, item, index, settings.operation);
@@ -2217,6 +2278,7 @@ pub fn execute<T: Transport>(
             .map_err(Error::Config)?;
         let mut runner = Runner {
             client: &mut client,
+            rest_budget: &mut rest_budget,
         };
         output.extend(runner.run(&params, items)?);
     }

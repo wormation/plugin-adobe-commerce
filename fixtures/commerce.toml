@@ -1,6 +1,6 @@
-# Shared-account test consumer, frozen at the last provider-based release.
+# Test-only consumer of the legacy provider, built with the current guest.
 id = "adobe-commerce"
-version = "0.6.1"
+version = "0.8.0"
 kinds = ["adobecommerce.api"]
 requires_provider = "adobe-commerce-credentials@1.0.0#60a42d2f5a3285e70f0ea8e8614a8f8f62b143c2bafa814fc98e42ee4dbb3769"
 icon = "plugin:commerce"

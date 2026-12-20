@@ -66,6 +66,8 @@ with tempfile.TemporaryDirectory() as tmp:
         (component, "items.json", write_json("status.json", {**base, "operation": "order.setStatus", "id": "10"}), "Status is required"),
         (component, "items.json", write_json("saas.json", {"credential": {"origin": "https://na1.api.commerce.adobe.com", "fields": {"platform": "saas", "tenant_id": "T1"}}, "operation": "order.list", "filters": "status=pending"}), DENIED),
         (component, "items.json", write_json("rest.json", {**base, "operation": "rest.request", "method": "POST", "path": "V1/products/{sku}/media", "data": "{\"entry\": {}}"}), DENIED),
+        (bundle, "items.json", write_json("bad_rest_mode.json", {**base, "operation": "rest.request", "method": "POST", "path": "V1/orders", "restOutputMode": "table"}), "restOutputMode must be one of: direct, split, raw"),
+        (bundle, "items.json", write_json("bad_list_mode.json", {**base, "operation": "order.list", "outputMode": "direct"}), "outputMode must be one of: split, raw"),
         (component, "items.json", write_json("defaults.json", base), DENIED),
         # Offline `plugin test` runs the bundle like the raw component (no saved
         # credentials or bindings), so the config's connection is used as given.

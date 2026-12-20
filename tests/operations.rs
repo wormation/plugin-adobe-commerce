@@ -722,7 +722,7 @@ fn rest_request_with_filters_query_and_body() {
         &mut mock,
     )
     .unwrap();
-    assert_eq!(out, vec![json!({"result": 12})]);
+    assert_eq!(out, vec![json!({"value": 12})]);
     let sent = &mock.sent[0];
     assert_eq!(
         body(sent),
@@ -743,7 +743,10 @@ fn rest_request_with_filters_query_and_body() {
         &mut mock,
     )
     .unwrap();
-    assert_eq!(out.len(), 2);
+    assert_eq!(
+        out,
+        vec![page(json!([{"entity_id": 1}, {"entity_id": 2}]), 2)]
+    );
     let q = query(&mock.sent[0]);
     assert_eq!(
         param(&mock.sent[0], &q, "searchCriteria[pageSize]"),
@@ -776,6 +779,183 @@ fn rest_request_with_filters_query_and_body() {
     )
     .unwrap_err();
     assert!(matches!(error, Error::Config(_)));
+}
+
+#[test]
+fn rest_direct_data() {
+    let object = json!({"id":7,"body":"note","headers":[],"status":"open"});
+    let search = json!({"items":[1,2],"total_count":8,"next":"p"});
+    for (response, expected) in [
+        (object.clone(), json!([object])),
+        (search.clone(), json!([search])),
+        (
+            json!([{"id":1},2,null,[3],2]),
+            json!([{"id":1},{"value":2},{"value":null},{"value":[3]},{"value":2}]),
+        ),
+        (json!([]), json!([])),
+        (json!(null), json!([{}])),
+        (json!(false), json!([{"value":false}])),
+        (json!("ok"), json!([{"value":"ok"}])),
+        (json!(""), json!([{"value":""}])),
+    ] {
+        for method in ["GET", "POST"] {
+            let mut mock = Mock::default().on(method, "V1/custom", 200, response.clone());
+            let out = run(
+                "rest.request",
+                json!({"method":method,"path":"V1/custom","data":{"n":"{n}"}}),
+                json!([{"n":42}]),
+                &mut mock,
+            )
+            .unwrap();
+            assert_eq!(Value::Array(out), expected);
+            assert_eq!(mock.sent.len(), 1);
+            if method == "POST" {
+                assert_eq!(body(&mock.sent[0]), json!({"n":42}));
+            } else {
+                assert!(mock.sent[0].body.is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn rest_modes_and_named_searches() {
+    let search = page(json!([{"id":1},{"id":2}]), 10);
+    for (mode, reply, expected) in [
+        ("split", search.clone(), json!([{"id":1},{"id":2}])),
+        (
+            "split",
+            json!([false, null]),
+            json!([{"value":false},{"value":null}]),
+        ),
+        ("split", json!(false), json!([{"result":false}])),
+        ("raw", search.clone(), json!([search])),
+        ("raw", json!([1, 2]), json!([{"items":[1,2]}])),
+        ("raw", json!([]), json!([{"items":[]}])),
+        ("raw", json!(null), json!([{"result":null}])),
+        ("raw", json!(12), json!([{"result":12}])),
+    ] {
+        for key in ["outputMode", "restOutputMode"] {
+            let mut mock = Mock::default().on("GET", "V1/orders", 200, reply.clone());
+            let out = run(
+                "rest.request",
+                json!({"path":"V1/orders",key:mode}),
+                json!([]),
+                &mut mock,
+            )
+            .unwrap();
+            assert_eq!(Value::Array(out), expected);
+        }
+    }
+    // The editor initializes even hidden fields when a node is placed.
+    let defaults = json!({"path":"V1/orders","restOutputMode":"direct","outputMode":"split"});
+    let mut mock = Mock::default().on("GET", "V1/orders", 200, search.clone());
+    assert_eq!(
+        run("rest.request", defaults.clone(), json!([]), &mut mock).unwrap(),
+        vec![search.clone()]
+    );
+    let mut mock = Mock::default().on("GET", "V1/orders", 200, search);
+    assert_eq!(
+        run("order.list", defaults, json!([]), &mut mock).unwrap(),
+        vec![json!({"id":1}), json!({"id":2})]
+    );
+}
+
+#[test]
+fn rest_preserves_input_order_and_stops_on_error() {
+    let config = json!({"method":"POST","path":"V1/{id}","data":{"id":"{id}"}});
+    let mut mock = Mock::default()
+        .on("POST", "V1/a", 200, json!([]))
+        .on("POST", "V1/b", 200, json!([2, 1, 2]))
+        .on("POST", "V1/c", 200, json!({"id":3}));
+    let inputs = json!([{"id":"a"},{"id":"b"},{"id":"c"}]);
+    let out = run("rest.request", config.clone(), inputs.clone(), &mut mock).unwrap();
+    assert_eq!(
+        Value::Array(out),
+        json!([{"value":2},{"value":1},{"value":2},{"id":3}])
+    );
+    assert_eq!(mock.sent.len(), 3);
+    for mode in ["direct", "split", "raw"] {
+        let mut settings = config.clone();
+        settings["restOutputMode"] = json!(mode);
+        let mut mock = Mock::default().on("POST", "V1/a", 200, json!([1])).on(
+            "POST",
+            "V1/b",
+            400,
+            json!({"message":"Bad %1","parameters":["order"]}),
+        );
+        assert_eq!(
+            run("rest.request", settings, inputs.clone(), &mut mock),
+            Err(Error::Execution("Magento API error 400: Bad order".into()))
+        );
+        assert_eq!(mock.sent.len(), 2);
+    }
+}
+
+#[test]
+fn rest_item_budget_is_cumulative() {
+    let config = json!({"path":"V1/test"});
+    let mut mock = Mock::default().on("GET", "V1/test", 200, json!([1])).on(
+        "GET",
+        "V1/test",
+        200,
+        Value::Array(vec![Value::Null; 100_000]),
+    );
+    assert_eq!(
+        run(
+            "rest.request",
+            config.clone(),
+            json!([{}, {}, {}]),
+            &mut mock
+        ),
+        Err(Error::Execution(
+            "Custom REST output exceeds 100,000 items".into()
+        ))
+    );
+    assert_eq!(mock.sent.len(), 2);
+    let mut mock = Mock::default().on(
+        "GET",
+        "V1/test",
+        200,
+        Value::Array(vec![json!({}); 100_000]),
+    );
+    assert_eq!(
+        run("rest.request", config, json!([]), &mut mock)
+            .unwrap()
+            .len(),
+        100_000
+    );
+}
+
+#[test]
+fn rest_byte_budget_counts_wrappers_and_separators() {
+    // Reserve room for each wrapper and comma, plus the extra bracket.
+    let payload = 2 * 1024 * 1024 - r#"{"value":""},"#.len();
+    for extra in [0, 1] {
+        let mut mock = Mock::default();
+        for i in 0..8 {
+            let len = payload - usize::from(i == 0) + extra * usize::from(i == 7);
+            mock = mock.on("POST", "V1/test", 200, json!(["x".repeat(len)]));
+        }
+        let result = run(
+            "rest.request",
+            json!({"method":"POST","path":"V1/test"}),
+            Value::Array(vec![json!({}); 8]),
+            &mut mock,
+        );
+        assert_eq!(mock.sent.len(), 8);
+        if extra == 0 {
+            assert_eq!(
+                serde_json::to_vec(&result.unwrap()).unwrap().len(),
+                16 * 1024 * 1024
+            );
+        } else {
+            assert_eq!(
+                result,
+                Err(Error::Execution("Custom REST output exceeds 16 MiB".into()))
+            );
+        }
+    }
 }
 
 #[test]
@@ -2123,6 +2303,18 @@ fn configuration_errors() {
         (
             json!({"operation": "product.list", "outputMode": "table"}),
             "outputMode must be one of",
+        ),
+        (
+            json!({"operation":"product.list","outputMode":"direct"}),
+            "outputMode must be one of: split, raw",
+        ),
+        (
+            json!({"operation":"rest.request","method":"POST","path":"V1/x","outputMode":"table"}),
+            "outputMode must be one of",
+        ),
+        (
+            json!({"operation":"rest.request","method":"POST","path":"V1/x","restOutputMode":false}),
+            "restOutputMode must be one of",
         ),
         (
             json!({"operation": "customer.create", "data": "{nope"}),

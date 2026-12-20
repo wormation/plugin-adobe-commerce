@@ -113,8 +113,37 @@ Shorthands: `=`, `!=`, `>`, `>=`, `<`, `<=`, `~` (like, `*` → `%`), `!~`,
 **Sort** takes `field[:ASC|DESC]` entries separated by commas. **Return all
 pages** follows `total_count` up to **Maximum items**; otherwise **Page** and
 **Page size** select one page. **Response fields** sets Magento's `fields`
-parameter (e.g. `items[sku,name],total_count`). **Output** emits one item per
-result (default) or the whole response as one item.
+parameter (e.g. `items[sku,name],total_count`). Named searches still emit one
+item per result by default (`outputMode: "split"`). Choose `"raw"` for one
+parsed result.
+
+### Custom REST output (v2)
+
+For `rest.request`, **Output** defaults to **Direct data**. Access a returned
+object with `{{ $json.id }}`. Its fields, including `body`, `status`, `headers`
+and nested `items`, stay intact. Only a top-level array produces separate
+items, in order, including duplicates.
+
+| Successful response | Direct output on `main` |
+|---|---|
+| `{"items":[{"id":7}],"total_count":9}` | `[{"items":[{"id":7}],"total_count":9}]` |
+| `[{"id":7},2,null,[3],2]` | `[{"id":7},{"value":2},{"value":null},{"value":[3]},{"value":2}]` |
+| `[]` | `[]` (no downstream items) |
+| `null` or an empty body | `[{}]` |
+| `false` | `[{"value":false}]` |
+| `""` | `[{"value":""}]` |
+
+Use `restOutputMode` to select `direct`, `split` or `raw` for custom requests:
+
+- `split` also extracts a search page's `items`, discarding page metadata.
+  Non-object list entries use `value`; standalone scalars and null use `result`.
+- `raw` emits one parsed result. Objects stay intact, arrays use `items`
+  (including `{"items":[]}`) and scalars and null use `result`. This mode
+  has no HTTP status or header envelope.
+
+Across all inputs, custom requests fail if the output would exceed 100,000
+items or 16 MiB of serialized JSON. Host limits still apply. A write may have
+succeeded before an output error; check the shop before retrying.
 
 ### Stores and categories
 
@@ -242,6 +271,21 @@ lists.
 
 ## Install
 
+**Upgrading to v2.0.0 (breaking):** Only custom requests change their default
+output. Keep the old version, connections and grants enabled for pinned flows
+and queued runs. Approve and enable v2 separately, then upgrade a draft. Reuse
+compatible credentials under **Manage capabilities**. A saved `outputMode`
+of `split` or `raw` still works when `restOutputMode` is absent. Set the
+custom **Output** explicitly in the draft; it takes precedence over the list
+setting, which the editor can retain when switching operations.
+
+With direct data, change `{{ $json.result }}` to `{{ $json.value }}` for
+scalars. A custom search now passes one page to the next node; read
+`{{ $json.total_count }}` or select `split` to keep running once per match.
+Reopen the draft and verify mappings and downstream action counts, including
+empty results, before publishing. To roll back, restore the previous flow
+revision without replaying writes.
+
 **Upgrading from v0.7.0 to v1.0.0:** The node kind, credential types and host
 grants are unchanged. Activate the new version and verify a draft before publishing.
 Keep earlier versions enabled for pinned workflows and active runs.
@@ -287,10 +331,16 @@ Import the input items as products (one request):
 {"operation": "import.json", "importSource": "items", "entityType": "catalog_product", "behavior": "append"}
 ```
 
-Custom endpoint:
+Custom search returning one page, including its count:
 
 ```json
-{"operation": "rest.request", "method": "PUT", "path": "V1/products/{sku}", "data": "{\"product\": {\"price\": \"{price}\"}}"}
+{"operation":"rest.request","path":"V1/orders","filters":"status=pending","restOutputMode":"direct"}
+```
+
+Custom endpoint with the previous scalar mapping:
+
+```json
+{"operation": "rest.request", "method": "PUT", "path": "V1/products/{sku}", "data": "{\"product\": {\"price\": \"{price}\"}}", "restOutputMode":"split"}
 ```
 
 ## Shared credentials and order-sync fixture
@@ -311,7 +361,8 @@ all three bundles. Install the files in `target/shared/` in this order:
    `paas` (access token) and `saas` (Adobe IMS OAuth).
    Under **Manage credential types**, approve the types and IMS
    host, then create a provider-owned account under **Credentials**.
-2. `adobe-commerce.wormation-plugin` provides the legacy Commerce consumer.
+2. `adobe-commerce.wormation-plugin` is the current Commerce guest under a
+   test-only shared-provider version (0.8.0).
    Approve the required types and the IMS host for OAuth, select the account
    under **Reuse existing credentials** and enable it.
 3. `order-sync.wormation-plugin` is an independent read-only fixture. In
@@ -325,11 +376,26 @@ pin the provider contract digest printed by the packer. When changing the
 contract, version the provider and both consumers, and update both pins.
 Standalone credentials are not automatically migrated to this contract.
 
-To exercise both connection types without a shop, run from the Wormation
-checkout after building the unsigned fixtures:
+To check standalone and shared credentials without a shop, use the local
+debug server, the loopback worker built by
+`crates/plugin-host/fixtures/mock_worker.py` in the core checkout, its
+Admin UI `buf` installation and Docker (disposable Postgres 18). From this
+plugin checkout:
 
 ```sh
-E2E_PROVIDER_BUNDLES="$PWD/../plugin-adobe-commerce/target/shared" just test-e2e credential-providers
+export WORMATION_SERVER="$PWD/../../wormation/target/debug/wormation-server"
+just package
+sh fixtures/build-shared.sh
+python3 -B fixtures/verify.py
+```
+
+Optionally pass a separate v1.0.1 standalone bundle as the argument to
+`verify.py` to check the previous output and restore a published revision
+after a draft upgrade. For the shared account browser test, run from the
+Wormation checkout after building the unsigned fixtures:
+
+```sh
+E2E_PROVIDER_BUNDLES="$PWD/../_plugins/plugin-adobe-commerce/target/shared" just test-e2e credential-providers
 ```
 
 ## Build and test

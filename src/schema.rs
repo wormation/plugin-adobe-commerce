@@ -13,6 +13,8 @@ fn operations_using(name: &str) -> Vec<&'static str> {
     OPERATIONS
         .iter()
         .filter(|op| op.uses(name))
+        // Custom requests only read outputMode for saved legacy configs.
+        .filter(|op| !(name == "outputMode" && op.value == "rest.request"))
         .map(|op| op.value)
         .collect()
 }
@@ -264,6 +266,11 @@ fn operation_fields() -> Vec<Field> {
             option("split", "One item per result"),
             option("raw", "Whole response as one item"),
         ]),
+        field("restOutputMode", "Output", "select", json!("direct")).options(vec![
+            option("direct", "Direct data (split top-level arrays)"),
+            option("split", "Split results (including nested items)"),
+            option("raw", "Whole parsed response as one item"),
+        ]),
     ]
 }
 
@@ -329,6 +336,33 @@ mod tests {
             {
                 assert!(!ops.as_array().unwrap().is_empty(), "{name} is never shown");
             }
+        }
+    }
+
+    #[test]
+    fn custom_output_is_scoped_to_rest_requests() {
+        let schema = config_schema();
+        let fields = schema["fields"].as_array().unwrap();
+        let field = |name| fields.iter().find(|f| f["name"] == name).unwrap();
+        let custom = field("restOutputMode");
+        assert_eq!(custom["showIf"]["operation"], json!(["rest.request"]));
+        assert_eq!(custom["default"], "direct");
+        let list = field("outputMode");
+        assert_eq!(list["default"], "split");
+        let operations = list["showIf"]["operation"].as_array().unwrap();
+        assert!(operations.contains(&json!("order.list")));
+        assert!(!operations.contains(&json!("rest.request")));
+        for (field, allowed) in [
+            (custom, vec!["direct", "split", "raw"]),
+            (list, vec!["split", "raw"]),
+        ] {
+            let values: Vec<_> = field["options"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|o| o["value"].as_str().unwrap())
+                .collect();
+            assert_eq!(values, allowed);
         }
     }
 
