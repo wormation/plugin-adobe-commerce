@@ -59,6 +59,25 @@ pub struct Operation {
 }
 
 impl Operation {
+    /// Keep related Magento endpoints together in the resource picker.
+    pub fn resource(&self) -> &'static str {
+        let (prefix, _) = self.value.split_once('.').expect("namespaced operation");
+        match prefix {
+            "module" => "connection",
+            "storeConfig" | "locale" | "timezone" => "store",
+            "country" | "region" | "currency" => "directory",
+            "categoryAttribute" => "category",
+            "customerGroup" => "customer",
+            "orderStatus" | "orderState" | "orderItem" => "order",
+            "productType" | "productLinkType" => "product",
+            "productAttribute" | "productAttributeType" | "attributeSet" => "attribute",
+            "stock" | "source" | "sourceSelectionAlgorithm" => "inventory",
+            "companyRole" | "companyCredit" => "company",
+            "eventProvider" => "event",
+            _ => prefix,
+        }
+    }
+
     pub fn uses(&self, name: &str) -> bool {
         match name {
             "idType" => self.document().is_some(),
@@ -102,6 +121,9 @@ macro_rules! op {
     };
 }
 
+pub const DEFAULT_RESOURCE: &str = "product";
+pub const DEFAULT_OPERATION: &str = "product.list";
+
 pub const OPERATIONS: &[Operation] = &[
     op!(
         "rest.request",
@@ -121,7 +143,7 @@ pub const OPERATIONS: &[Operation] = &[
         ]
     ),
     op!("connection.test", "Connection: Test", NONE),
-    op!("module.list", "Modules: List", SIMPLE_LIST),
+    op!("module.list", "List modules", SIMPLE_LIST),
     op!("website.list", "Websites: List", LIST),
     op!("website.get", "Websites: Get", &["id"]),
     op!(
@@ -149,7 +171,7 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     op!("storeView.update", "Store views: Update", &["id", "data"]),
     op!("storeView.delete", "Store views: Delete", &["id"]),
-    op!("storeConfig.list", "Store configs: List", SIMPLE_LIST),
+    op!("storeConfig.list", "List configurations", SIMPLE_LIST),
     op!(
         "store.hierarchy",
         "Stores: Hierarchy",
@@ -173,16 +195,8 @@ pub const OPERATIONS: &[Operation] = &[
         "Websites: Default store group",
         &["id"]
     ),
-    op!(
-        "locale.list",
-        "Locales: From store configurations",
-        SIMPLE_LIST
-    ),
-    op!(
-        "timezone.list",
-        "Time zones: From store configurations",
-        SIMPLE_LIST
-    ),
+    op!("locale.list", "List locales in use", SIMPLE_LIST),
+    op!("timezone.list", "List time zones in use", SIMPLE_LIST),
     op!(
         "website.storeViews",
         "Websites: List views",
@@ -209,15 +223,14 @@ pub const OPERATIONS: &[Operation] = &[
         "Store views: Configuration by ID",
         &["id"]
     ),
-    op!("country.list", "Countries: List", SIMPLE_LIST),
-    op!("country.get", "Countries: Get by code", &["code"]),
+    op!("country.list", "List countries", SIMPLE_LIST),
+    op!("country.get", "Get country by code", &["code"]),
     op!(
         "region.list",
-        "Regions: By country code",
+        "List regions by country",
         &["code", "outputMode"]
     ),
-    op!("currency.info", "Currencies: Rates and symbols", NONE),
-    op!("customerGroup.get", "Customer groups: Get", &["id"]),
+    op!("currency.info", "Get currency rates and symbols", NONE),
     op!(
         "category.tree",
         "Categories: Tree",
@@ -253,15 +266,11 @@ pub const OPERATIONS: &[Operation] = &[
         "Categories: Remove product",
         &["id", "sku"]
     ),
-    op!("categoryAttribute.list", "Category attributes: List", LIST),
-    op!(
-        "categoryAttribute.get",
-        "Category attributes: Get",
-        &["attributeCode"]
-    ),
+    op!("categoryAttribute.list", "List attributes", LIST),
+    op!("categoryAttribute.get", "Get attribute", &["attributeCode"]),
     op!(
         "categoryAttribute.options",
-        "Category attributes: Options",
+        "List attribute options",
         &["attributeCode", "outputMode"]
     ),
     op!("customer.list", "Customers: List", LIST),
@@ -286,7 +295,8 @@ pub const OPERATIONS: &[Operation] = &[
         "Customers: Resend confirmation email",
         &["id", "email", "websiteId", "redirectUrl"]
     ),
-    op!("customerGroup.list", "Customer groups: List", LIST),
+    op!("customerGroup.list", "List groups", LIST),
+    op!("customerGroup.get", "Get group", &["id"]),
     op!(
         "order.list",
         "Orders: List",
@@ -353,7 +363,7 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     op!(
         "orderStatus.list",
-        "Order statuses: Observed on orders",
+        "List observed statuses",
         &[
             "filters",
             "sort",
@@ -364,9 +374,9 @@ pub const OPERATIONS: &[Operation] = &[
             "outputMode"
         ]
     ),
-    op!("orderState.list", "Order states: Magento core", SIMPLE_LIST),
-    op!("orderItem.list", "Order items: List", LIST, &["orderId"]),
-    op!("orderItem.get", "Order items: Get", &["id"]),
+    op!("orderState.list", "List core states", SIMPLE_LIST),
+    op!("orderItem.list", "List items", LIST, &["orderId"]),
+    op!("orderItem.get", "Get item", &["id"]),
     op!(
         "invoice.list",
         "Invoices: List",
@@ -435,17 +445,6 @@ pub const OPERATIONS: &[Operation] = &[
         "Credit memos: Add comment",
         COMMENT
     ),
-    op!("shipment.save", "Shipments: Save entity", &["data"]),
-    op!(
-        "shipment.comments",
-        "Shipments: Comments",
-        &["id", "outputMode"]
-    ),
-    op!(
-        "shipment.deleteTrack",
-        "Shipments: Delete by track ID",
-        &["id"]
-    ),
     op!("transaction.list", "Transactions: List", LIST, &["orderId"]),
     op!("transaction.get", "Transactions: Get", &["id"]),
     op!("product.list", "Products: List", LIST),
@@ -455,36 +454,28 @@ pub const OPERATIONS: &[Operation] = &[
         "Products: List media by SKU",
         &["sku", "outputMode"]
     ),
-    op!("productType.list", "Product types: List", SIMPLE_LIST),
+    op!("productType.list", "List types", SIMPLE_LIST),
     op!("productAttribute.list", "Product attributes: List", LIST),
     op!(
         "productAttribute.get",
         "Product attributes: Get",
         &["attributeCode"]
     ),
-    op!(
-        "productAttributeType.list",
-        "Product attribute types: List",
-        SIMPLE_LIST
-    ),
-    op!(
-        "productLinkType.list",
-        "Product link types: List",
-        SIMPLE_LIST
-    ),
-    op!("attributeSet.list", "Attribute sets: List", LIST),
-    op!("attributeSet.get", "Attribute sets: Get", &["id"]),
-    op!("stock.list", "Inventory stocks: List", LIST),
-    op!("stock.get", "Inventory stocks: Get", &["id"]),
+    op!("productAttributeType.list", "List types", SIMPLE_LIST),
+    op!("productLinkType.list", "List link types", SIMPLE_LIST),
+    op!("attributeSet.list", "List sets", LIST),
+    op!("attributeSet.get", "Get set", &["id"]),
+    op!("stock.list", "List stocks", LIST),
+    op!("stock.get", "Get stock", &["id"]),
     op!(
         "stock.resolve",
-        "Inventory stocks: Resolve by sales channel",
+        "Resolve stock by sales channel",
         &["salesChannelType", "salesChannelCode"]
     ),
-    op!("source.list", "Inventory sources: List", LIST),
+    op!("source.list", "List sources", LIST),
     op!(
         "sourceSelectionAlgorithm.list",
-        "Source selection algorithms: List",
+        "List source selection algorithms",
         SIMPLE_LIST
     ),
     op!("cart.list", "Carts: List", LIST),
@@ -515,12 +506,19 @@ pub const OPERATIONS: &[Operation] = &[
         ]
     ),
     op!("shipment.label", "Shipments: Get label", &["id"]),
+    op!("shipment.save", "Shipments: Save entity", &["data"]),
     op!(
         "shipment.addTrack",
         "Shipments: Add tracking number",
         &["id", "carrierCode", "trackTitle", "trackNumber"]
     ),
+    op!("shipment.deleteTrack", "Delete tracking number", &["id"]),
     op!("shipment.sendEmail", "Shipments: Send email", &["id"]),
+    op!(
+        "shipment.comments",
+        "Shipments: Comments",
+        &["id", "outputMode"]
+    ),
     op!(
         "shipment.addComment",
         "Shipments: Add comment",
@@ -533,22 +531,18 @@ pub const OPERATIONS: &[Operation] = &[
     op!("company.create", "B2B companies: Create", &["data"]),
     op!("company.update", "B2B companies: Update", &["id", "data"]),
     op!("company.delete", "B2B companies: Delete", &["id"]),
-    op!("companyRole.list", "B2B company roles: List", LIST),
-    op!("companyRole.get", "B2B company roles: Get", &["id"]),
-    op!(
-        "companyCredit.get",
-        "B2B company credit: Get by company ID",
-        &["id"]
-    ),
+    op!("companyRole.list", "List roles", LIST),
+    op!("companyRole.get", "Get role", &["id"]),
+    op!("companyCredit.get", "Get credit by company ID", &["id"]),
     op!(
         "companyCredit.history",
-        "B2B company credit: History by company ID",
+        "Credit history by company ID",
         LIST,
         &["id"]
     ),
     op!(
         "companyCredit.increase",
-        "B2B company credit: Increase balance (credit ID)",
+        "Increase balance (credit ID)",
         &[
             "id",
             "amount",
@@ -560,7 +554,7 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     op!(
         "companyCredit.decrease",
-        "B2B company credit: Decrease balance (credit ID)",
+        "Decrease balance (credit ID)",
         &[
             "id",
             "amount",
@@ -612,26 +606,10 @@ pub const OPERATIONS: &[Operation] = &[
         "Adobe I/O Events: List supported events",
         SIMPLE_LIST
     ),
-    op!(
-        "eventProvider.list",
-        "Adobe I/O Events providers: List",
-        SIMPLE_LIST
-    ),
-    op!(
-        "eventProvider.get",
-        "Adobe I/O Events providers: Get",
-        &["id"]
-    ),
-    op!(
-        "eventProvider.create",
-        "Adobe I/O Events providers: Create",
-        &["data"]
-    ),
-    op!(
-        "eventProvider.delete",
-        "Adobe I/O Events providers: Delete",
-        &["id"]
-    ),
+    op!("eventProvider.list", "List providers", SIMPLE_LIST),
+    op!("eventProvider.get", "Get provider", &["id"]),
+    op!("eventProvider.create", "Create provider", &["data"]),
+    op!("eventProvider.delete", "Delete provider", &["id"]),
     op!(
         "import.json",
         "Import: JSON",
@@ -800,11 +778,27 @@ impl Settings {
         platform: Platform,
         store_code: Option<String>,
     ) -> Result<Self> {
-        let operation = match setting_str(config, "operation")? {
-            None => find_operation("product.list").expect("default operation"),
-            Some(value) => find_operation(value)
-                .ok_or_else(|| Error::Config(format!("unknown operation '{value}'")))?,
+        let selector = |key: &str, default| {
+            if config
+                .get("$expressions")
+                .is_some_and(|e| e.get(key).is_some())
+            {
+                return Err(Error::Config(format!("{key} must be a fixed choice")));
+            }
+            match config.get(key) {
+                None => Ok(default),
+                Some(Value::String(value)) if !value.is_empty() => Ok(value.as_str()),
+                _ => Err(Error::Config(format!("select a valid {key}"))),
+            }
         };
+        let value = selector("operation", DEFAULT_OPERATION)?;
+        let operation = find_operation(value)
+            .ok_or_else(|| Error::Config(format!("unknown operation '{value}'")))?;
+        if selector("resource", DEFAULT_RESOURCE)? != operation.resource() {
+            return Err(Error::Config(
+                "choose a valid operation for resource".into(),
+            ));
+        }
         let execute_once = setting_bool(config, "executeOnce")?;
         Ok(Self {
             base_url,
@@ -2234,6 +2228,19 @@ pub fn execute<T: Transport>(
     items: &[Value],
     transport: &mut T,
 ) -> Result<Vec<Value>> {
+    let mut output = Vec::new();
+    execute_with(config, items, transport, |_, row| output.push(row))?;
+    Ok(output)
+}
+
+/// Split responses keep the originating input. A whole-input import or an
+/// invocation without items has no single source row.
+pub fn execute_with<T: Transport>(
+    config: &Map<String, Value>,
+    items: &[Value],
+    transport: &mut T,
+    mut emit: impl FnMut(Option<u32>, Value),
+) -> Result<()> {
     let settings = Settings::parse(config)?;
     let empty = Value::Object(Map::new());
     let batch = settings.operation.value == "import.json"
@@ -2248,7 +2255,6 @@ pub fn execute<T: Transport>(
     } else {
         items.iter().collect()
     };
-    let mut output = Vec::new();
     let mut rest_budget = RestBudget::default();
     for (index, item) in targets.into_iter().enumerate() {
         let _span = crate::telemetry::item();
@@ -2280,7 +2286,10 @@ pub fn execute<T: Transport>(
             client: &mut client,
             rest_budget: &mut rest_budget,
         };
-        output.extend(runner.run(&params, items)?);
+        let origin = (!batch && !items.is_empty()).then_some(index as u32);
+        for row in runner.run(&params, items)? {
+            emit(origin, row);
+        }
     }
-    Ok(output)
+    Ok(())
 }

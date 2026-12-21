@@ -1,31 +1,41 @@
 //! Native mock tests run without the WASM host imports.
 use crate::client::Platform;
-use wormation_plugin_sdk::guest::telemetry;
-use wormation_plugin_sdk::guest::wormation::node::host::{self, LogLevel};
+use wormation_plugin_sdk::guest_v3::host::{self, LogLevel};
+
+// The SDK's telemetry helpers import the 0.2.0 host. Use the same fixed
+// events with the 0.3.0 host so the component imports only one protocol.
+fn event(name: &'static str) {
+    if cfg!(target_arch = "wasm32") {
+        host::log(LogLevel::Trace, &format!("wormation:telemetry@1 {name}"));
+    }
+}
 
 pub fn operation(platform: Platform, batch: bool, once: bool) {
-    if !cfg!(target_arch = "wasm32") {
-        return;
-    }
-    let event = match platform {
-        Platform::Paas => "wormation:telemetry@1 paas",
-        Platform::Saas => "wormation:telemetry@1 saas",
-    };
-    host::log(LogLevel::Trace, event);
+    event(match platform {
+        Platform::Paas => "paas",
+        Platform::Saas => "saas",
+    });
     if batch {
-        telemetry::batch();
+        event("batch");
     }
     if once {
-        telemetry::once();
+        event("once");
     }
 }
 
 pub fn fallback() {
-    if cfg!(target_arch = "wasm32") {
-        telemetry::fallback();
-    }
+    event("fallback");
 }
 
-pub fn item() -> Option<telemetry::Item> {
-    cfg!(target_arch = "wasm32").then(telemetry::item)
+pub struct Item;
+
+pub fn item() -> Item {
+    event("item");
+    Item
+}
+
+impl Drop for Item {
+    fn drop(&mut self) {
+        event("end");
+    }
 }

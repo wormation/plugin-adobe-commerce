@@ -100,6 +100,8 @@ def drafts(call, candidate, previous):
     def save(target, mode, expression, expected, path="V1/orders"):
         plugin, credential = target
         config = dict(operation="rest.request", credential=credential, path=path, **mode)
+        if target == candidate:
+            config["resource"] = "rest"
         mapping = dict(keepOnlySet=True, assignments=[dict(name="n", value=expression)])
         flow["nodes"] = [start, dict(id="shop", type=plugin["kinds"][0], configJson=json.dumps(config)),
                          dict(id="map", type="core.set", configJson=json.dumps(mapping))]
@@ -124,6 +126,16 @@ def drafts(call, candidate, previous):
              expectedPublishedVersion=flow.get("publishedVersion", "0"))
         flow.update(call("FlowService/GetFlow", id=flow["id"])["flow"])
     save(candidate, {}, "{{ $json.total_count }}", [{"n": 2}])
+    # A direct API save must enforce the same pairing as the editor.
+    invalid = json.loads(json.dumps(flow))
+    shop = next(n for n in invalid["nodes"] if n["id"] == "shop")
+    shop["configJson"] = json.dumps(dict(json.loads(shop["configJson"]), resource="order"))
+    try:
+        call("FlowService/SaveFlow", flow=invalid, expectedDraftVersion=flow["draftVersion"])
+    except RuntimeError as error:
+        assert "choose a valid operation for resource" in str(error), error
+    else:
+        raise AssertionError("saved REST request under Orders")
     save(candidate, dict(outputMode="split"), "{{ $json.entity_id }}", split)
     save(candidate, dict(restOutputMode="raw"), "{{ $json.total_count }}", [{"n": 2}])
     save(candidate, dict(outputMode="split", restOutputMode="direct"), "{{ $json.total_count }}", [{"n": 2}])
@@ -150,14 +162,19 @@ def verify(call, baseline):
     guest = Path("plugin.wasm")
     standalone = install(call, Path("adobe-commerce.wormation-plugin"), guest)
     accounts = credentials(call, standalone)
+    custom["resource"] = "rest"
     check(call, standalone, accounts, [PAGE], **custom)
-    check(call, standalone, accounts, ORDERS, operation="order.list")
+    check(call, standalone, accounts, ORDERS, resource="order", operation="order.list")
     kind, = standalone["kinds"]
     schema, = [t["configSchemaJson"] for t in call("FlowService/ListNodeTypes")["types"] if t["type"] == kind]
     print("Installed schema bytes:", len(schema.encode()))
+    fields = [f for f in json.loads(schema)["fields"] if f["name"] != "credential"]
+    assert [f["name"] for f in fields[:2]] == ["resource", "operation"]
+    assert fields[1]["dependsOn"] == "resource"
+    assert all(f["searchable"] and not f["runtimeExpression"] for f in fields[:2])
     calls.clear()
     paths = ["empty", "mixed", "flag", "null", "blank"]
-    result = integration.run(call, kind, dict(operation="rest.request", credential=accounts["paas"],
+    result = integration.run(call, kind, dict(resource="rest", operation="rest.request", credential=accounts["paas"],
                                               path="V1/{path}"), [{"path": p} for p in paths])
     assert json.loads(result["itemsJson"]) == [{"value": v} for v in (1, None, [2], 1, False)] + [{}, {}]
     assert calls == ["/rest/de/V1/" + p for p in paths]

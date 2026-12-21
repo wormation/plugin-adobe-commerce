@@ -6,10 +6,11 @@ PaaS and Adobe Commerce as a Cloud Service / SaaS).
 
 It extends the REST features of
 [mage-remote-run](https://github.com/muench-dev/mage-remote-run), exposed as one workflow node
-(`adobecommerce.api`, shown as **Adobe Commerce**) with an **Operation** select.
+(`adobecommerce.api`, shown as **Adobe Commerce**). Choose a **Resource**, then
+choose an **Operation** for that resource.
 
-Starting with **v0.7.0**, one package includes the node and both connection
-types. Install it on Wormation **v0.23.0** or later.
+The package includes the node and both connection types. Version 3 requires
+Wormation **0.53.0+** with plugin protocol **0.3.0** active.
 
 Adobe, Adobe Commerce and Magento are trademarks of Adobe. This plugin is not
 affiliated with or endorsed by Adobe; it uses its own icon, not Adobe's logos.
@@ -72,8 +73,13 @@ credential, and results are output items.
 - **Adobe Commerce connection** – the credential picker. The shop URL,
   platform and store code come from the selected connection (see
   *Authentication*), like `connection select` in mage-remote-run.
-- **Operation** and its settings; only the settings of the selected operation
-  are shown and read.
+- **Resource** – select an area, such as **Orders**, **Products** or
+  **Inventory (MSI)**. Search runs locally without contacting the shop.
+- **Operation** – select an action for that resource. The default is
+  **Products → List**. Try **Orders → Get by ID or increment ID**, or
+  search `order number` within Orders. Changing resource clears an
+  incompatible operation and its financial confirmation. The connection
+  stays selected. Only settings for the selected action are shown and read.
 - **Run once** – run a single time instead of once per input item.
 
 ### Per-item placeholders
@@ -162,10 +168,10 @@ doesn't automatically filter sales searches: use `storeId` on `order.list`.
 For example, connect these two nodes to fetch each active store's category tree:
 
 ```json
-{"operation":"store.hierarchy","layout":"view","executeOnce":true}
+{"resource":"store","operation":"store.hierarchy","layout":"view","executeOnce":true}
 ```
 ```json
-{"operation":"category.tree","scopeCode":"{store_code}","rootCategoryId":"{root_category_id}","depth":3}
+{"resource":"category","operation":"category.tree","scopeCode":"{store_code}","rootCategoryId":"{root_category_id}","depth":3}
 ```
 
 `category.list` uses paged search criteria. For `category.create` and
@@ -184,7 +190,7 @@ Keep increment IDs as strings to preserve leading zeroes. `invoice.create`
 and `shipment.create` identify the **order**. `shipment.deleteTrack` takes a track ID.
 
 ```json
-{"operation":"order.setStatus","idType":"increment","id":"{order_number}","status":"ready_for_shipping","comment":"Sent to warehouse"}
+{"resource":"order","operation":"order.setStatus","idType":"increment","id":"{order_number}","status":"ready_for_shipping","comment":"Sent to warehouse"}
 ```
 
 Magento validates the status against the order's current state. `order.comments`
@@ -202,7 +208,7 @@ the `entity` wrapper. `order.updateAddress` takes the order ID and address
 fields, including the address entity ID when updating an existing record.
 
 ```json
-{"operation":"invoice.create","id":"{order_id}","capture":false,"items":[{"order_item_id":"{item_id}","qty":"{qty}"}]}
+{"resource":"invoice","operation":"invoice.create","id":"{order_id}","capture":false,"items":[{"order_item_id":"{item_id}","qty":"{qty}"}]}
 ```
 
 For invoice creation and order/invoice refunds, **blank items means all eligible
@@ -271,6 +277,25 @@ lists.
 
 ## Install
 
+**Upgrading to v3.0.0 (breaking):** Update the packer, server, workers and
+editor to Wormation 0.53.0+ and verify protocol 0.3.0 is active under
+**Workers → Update protocol**. Keep the previous package enabled for pinned
+flows and runs. Activate v3 separately and upgrade a draft.
+
+- Set **Resource** and **Operation** together. Operation IDs and output modes
+  are unchanged. Older configurations without `resource` default to Products;
+  for example, add `"resource":"order"` to an `order.list` node.
+  Use the editor to select the matching resource for grouped operations such
+  as **Orders → List items** (`orderItem.list`).
+- Both selectors require fixed values. Replace any expression on `operation`
+  with branches leading to the corresponding fixed actions. Other input
+  expressions and per-item placeholders still work.
+- Check that the connection comes first in display and Tab order in both
+  inspectors. Switch resources, verify the connection stays selected and
+  reselect the action. Review financial confirmations without running writes.
+  Automatic retries are disabled for the node. Check the shop before manually
+  retrying a write whose result is unknown.
+
 **Upgrading to v2.0.0 (breaking):** Only custom requests change their default
 output. Keep the old version, connections and grants enabled for pinned flows
 and queued runs. Approve and enable v2 separately, then upgrade a draft. Reuse
@@ -295,7 +320,7 @@ Keep earlier versions enabled for pinned workflows and active runs.
 2. In **Manage capabilities**, approve the connection types you need and,
    for SaaS, `ims-na1.adobelogin.com`. Enable the plugin.
 3. Under **Credentials**, create an Adobe Commerce connection.
-4. Add **Adobe Commerce** to a draft, select the connection and run **Connection: Test**.
+4. Add **Adobe Commerce** to a draft, select the connection and run **Connection and modules → Test**.
 
 **Upgrading from v0.6.x:** Connections owned by `adobe-commerce-credentials`
 stay with that provider. Create new connections in **Adobe Commerce** using
@@ -310,37 +335,37 @@ published flows or active runs depend on them.
 Get every product named in the input items:
 
 ```json
-{"operation": "product.get", "sku": "{sku}"}
+{"resource": "product", "operation": "product.get", "sku": "{sku}"}
 ```
 
 Pending orders of the last day, all pages:
 
 ```json
-{"operation": "order.list", "status": "pending", "dateFrom": "2026-12-14 00:00:00", "returnAll": true}
+{"resource": "order", "operation": "order.list", "status": "pending", "dateFrom": "2026-12-14 00:00:00", "returnAll": true}
 ```
 
 Add tracking to the shipments in the input items:
 
 ```json
-{"operation": "shipment.addTrack", "id": "{shipment_id}", "carrierCode": "dhl", "trackNumber": "{tracking}"}
+{"resource": "shipment", "operation": "shipment.addTrack", "id": "{shipment_id}", "carrierCode": "dhl", "trackNumber": "{tracking}"}
 ```
 
 Import the input items as products (one request):
 
 ```json
-{"operation": "import.json", "importSource": "items", "entityType": "catalog_product", "behavior": "append"}
+{"resource": "import", "operation": "import.json", "importSource": "items", "entityType": "catalog_product", "behavior": "append"}
 ```
 
 Custom search returning one page, including its count:
 
 ```json
-{"operation":"rest.request","path":"V1/orders","filters":"status=pending","restOutputMode":"direct"}
+{"resource":"rest","operation":"rest.request","path":"V1/orders","filters":"status=pending","restOutputMode":"direct"}
 ```
 
 Custom endpoint with the previous scalar mapping:
 
 ```json
-{"operation": "rest.request", "method": "PUT", "path": "V1/products/{sku}", "data": "{\"product\": {\"price\": \"{price}\"}}", "restOutputMode":"split"}
+{"resource": "rest", "operation": "rest.request", "method": "PUT", "path": "V1/products/{sku}", "data": "{\"product\": {\"price\": \"{price}\"}}", "restOutputMode":"split"}
 ```
 
 ## Shared credentials and order-sync fixture
@@ -362,7 +387,7 @@ all three bundles. Install the files in `target/shared/` in this order:
    Under **Manage credential types**, approve the types and IMS
    host, then create a provider-owned account under **Credentials**.
 2. `adobe-commerce.wormation-plugin` is the current Commerce guest under a
-   test-only shared-provider version (0.8.0).
+   test-only shared-provider version (0.9.0).
    Approve the required types and the IMS host for OAuth, select the account
    under **Reuse existing credentials** and enable it.
 3. `order-sync.wormation-plugin` is an independent read-only fixture. In
@@ -403,10 +428,11 @@ E2E_PROVIDER_BUNDLES="$PWD/../_plugins/plugin-adobe-commerce/target/shared" just
 Prerequisites: Rust 1.99 with `rustup target add wasm32-unknown-unknown`,
 `cargo install wasm-tools --version 1.264.0 --locked`, Python 3.11+, and
 `wormation-server` on `PATH` (or `WORMATION_SERVER=/abs/path/to/wormation-server`).
-The Commerce node and order-sync fixture use [Wormation Plugin SDK 0.3.0](https://crates.io/crates/wormation-plugin-sdk/0.3.0)
-with the `guest` and `forms` features and WIT `wormation:node@0.2.0`.
+Both guests use [Wormation Plugin SDK 0.4.0](https://crates.io/crates/wormation-plugin-sdk/0.4.0).
+Commerce uses `guest-v3` and `forms` with WIT `wormation:node@0.3.0`.
+The independent order-sync fixture stays on `guest` and `wormation:node@0.2.0`.
 The native schema test validates the full operation catalogue before packing.
-Use `wormation-server` v0.23.0 or later for provider-aware packaging and checks.
+Use `wormation-server` v0.53.0 or later for packaging and checks.
 
 With [just](https://just.systems/) installed, run `just package` to build
 `plugin.wasm` and create `adobe-commerce.wormation-plugin` in the repository
@@ -419,9 +445,9 @@ Without `just`, run `sh build.sh` followed by
 using a fresh output filename.
 
 ```sh
-cargo test        # operations against an in-memory Magento mock (native)
-sh build.sh       # plugin.wasm
-python3 check.py  # host checks: forms, config errors, placeholders, denied HTTP
+cargo test --locked --workspace  # Commerce and order-sync with mock HTTP
+sh build.sh                      # plugin.wasm
+python3 check.py                 # forms, config errors, placeholders, denied HTTP
 ```
 
 `wormation-server plugin test` has no HTTP grants, so `check.py` stops at the

@@ -1,9 +1,14 @@
 id = "adobe-commerce"
-version = "2.0.0"
+version = "3.0.0"
 kinds = ["adobecommerce.api"]
 hosts = ["ims-na1.adobelogin.com"]
 hosts_from_credentials = true
 icon = "plugin:commerce"
+protocol = "0.3.0"
+
+[execution."adobecommerce.api"]
+automatic_retry = false
+requires = ["http", "dependent-choices"]
 
 [[credential_types]]
 id = "paas"

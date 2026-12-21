@@ -2,11 +2,54 @@
 //! operation catalog so the form and the guest never disagree.
 
 use serde_json::{Value, json};
-use wormation_plugin_sdk::forms::{Field, option};
+use wormation_plugin_sdk::forms::{Field, dependent_option, option};
 
-use crate::ops::OPERATIONS;
+use crate::ops::{DEFAULT_OPERATION, DEFAULT_RESOURCE, OPERATIONS, Operation};
 
 pub const KIND: &str = "adobecommerce.api";
+
+const RESOURCES: &[(&str, &str)] = &[
+    ("product", "Products"),
+    ("attribute", "Product attributes"),
+    ("category", "Categories"),
+    ("inventory", "Inventory (MSI)"),
+    ("customer", "Customers"),
+    ("cart", "Carts (quotes)"),
+    ("order", "Orders"),
+    ("invoice", "Invoices"),
+    ("creditMemo", "Credit memos"),
+    ("shipment", "Shipments"),
+    ("transaction", "Transactions"),
+    ("company", "B2B companies"),
+    ("purchaseOrderCart", "B2B purchase order carts"),
+    ("website", "Websites"),
+    ("store", "Stores"),
+    ("storeGroup", "Store groups"),
+    ("storeView", "Store views"),
+    ("directory", "Countries and currencies"),
+    ("taxClass", "Tax classes"),
+    ("import", "Imports"),
+    ("webhook", "Webhooks"),
+    ("event", "Adobe I/O Events"),
+    ("connection", "Connection and modules"),
+    ("rest", "REST"),
+];
+
+fn operation_option(op: &Operation) -> Value {
+    let aliases: &[&str] = match op.value {
+        "rest.request" => &["HTTP", "API"],
+        "order.get" | "order.search" => &["order number"],
+        "product.media" => &["images", "gallery"],
+        "sourceSelectionAlgorithm.list" => &["SSA"],
+        id if id.starts_with("cart.") => &["quote"],
+        _ => &[],
+    };
+    let action = op
+        .label
+        .split_once(": ")
+        .map_or(op.label, |(_, action)| action);
+    dependent_option(op.value, action, &[op.resource()], aliases)
+}
 
 /// Operations that use a setting.
 fn operations_using(name: &str) -> Vec<&'static str> {
@@ -20,7 +63,14 @@ fn operations_using(name: &str) -> Vec<&'static str> {
 }
 
 fn field(name: &str, label: &str, kind: &str, default: Value) -> Field {
-    Field::new(name, label, kind).default_value(default)
+    let field = Field::new(name, label, kind);
+    // Omit redundant blank text to stay within the host's 32 KiB limit.
+    // The ID controls visibility of email/websiteId; selects need their default.
+    if default == "" && name != "id" && kind != "select" {
+        field
+    } else {
+        field.default_value(default)
+    }
 }
 
 /// Settings shown for the operations that use them.
@@ -40,7 +90,7 @@ fn operation_fields() -> Vec<Field> {
             json!("V1/store/storeViews"),
         )
         .placeholder("V1/products/{sku}"),
-        field("queryParams", "Query parameters", "keyValue", json!([])),
+        Field::query_parameters("queryParams").default_value(json!([])),
         field("idType", "Identifier", "select", json!("standard")).options(vec![
             option(
                 "standard",
@@ -91,12 +141,7 @@ fn operation_fields() -> Vec<Field> {
         ),
         field("capture", "Capture payment", "boolean", json!(false)),
         field("online", "Refund online", "boolean", json!(false)),
-        field(
-            "confirm",
-            "Confirm financial action",
-            "boolean",
-            json!(false),
-        ),
+        Field::switch("confirm", "Confirm financial action").default_value(false),
         field("id", "ID", "string", json!("")).placeholder("42 or {entity_id}"),
         field("sku", "SKU", "string", json!("")).placeholder("24-MB01 or {sku}"),
         field("attributeCode", "Attribute code", "string", json!("")).placeholder("color"),
@@ -276,16 +321,22 @@ fn operation_fields() -> Vec<Field> {
 
 pub fn config_schema() -> Value {
     let mut fields = vec![
-        Field::select(
-            "operation",
-            "Operation",
-            OPERATIONS
+        Field::resource(
+            RESOURCES
                 .iter()
-                .map(|op| option(op.value, op.label))
+                .map(|(key, label)| option(key, label))
                 .collect(),
         )
-        .default_value("product.list")
+        .default_value(DEFAULT_RESOURCE)
+        .required(true)
+        .searchable()
         .render(),
+        Field::operation(OPERATIONS.iter().map(operation_option).collect())
+            .depends_on("resource")
+            .default_value(DEFAULT_OPERATION)
+            .required(true)
+            .searchable()
+            .render(),
     ];
     for setting in operation_fields() {
         let operations = operations_using(setting.name());
@@ -294,7 +345,12 @@ pub fn config_schema() -> Value {
             "email" | "websiteId" => setting.when("id", &[""]),
             _ => setting,
         };
-        fields.push(setting.when("operation", &operations).render());
+        let mut field = setting.when("operation", &operations).render();
+        if field["name"] == "confirm" {
+            // Clear a previous financial confirmation on a deliberate operation change.
+            field["confirmationFor"] = json!("operation");
+        }
+        fields.push(field);
     }
     fields.push(
         field("scopeCode", "Store scope (PaaS)", "string", json!(""))
@@ -318,6 +374,58 @@ pub fn config_schema() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn operations_are_filtered_by_resource() {
+        let schema = config_schema();
+        let resource = &schema["fields"][0];
+        let selector = &schema["fields"][1];
+        assert_eq!(resource["name"], "resource");
+        assert_eq!(resource["default"], "product");
+        assert_eq!(selector["name"], "operation");
+        assert_eq!(selector["default"], "product.list");
+        assert_eq!(selector["dependsOn"], "resource");
+        for field in [resource, selector] {
+            assert_eq!(field["required"], true);
+            assert_eq!(field["searchable"], true);
+            assert_eq!(field["runtimeExpression"], false);
+        }
+        let options = selector["options"].as_array().unwrap();
+        assert_eq!(options.len(), OPERATIONS.len());
+        for (choice, op) in options.iter().zip(OPERATIONS) {
+            assert_eq!(choice["value"], op.value);
+            assert_eq!(choice["parents"], json!([op.resource()]));
+        }
+        for (key, _) in RESOURCES {
+            let mut labels = std::collections::HashSet::new();
+            for choice in options.iter().filter(|o| o["parents"][0] == *key) {
+                assert!(
+                    labels.insert(&choice["label"]),
+                    "duplicate {key} action: {choice}"
+                );
+            }
+            assert!(!labels.is_empty(), "empty resource {key}");
+        }
+        let carts = options.iter().find(|o| o["value"] == "cart.list").unwrap();
+        assert_eq!(carts["aliases"], json!(["quote"]));
+    }
+
+    #[test]
+    fn financial_confirmation_is_tied_to_the_selected_operation() {
+        let schema = config_schema();
+        let confirm = schema["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["name"] == "confirm")
+            .unwrap();
+        assert_eq!(confirm["default"], false);
+        assert_eq!(confirm["confirmationFor"], "operation");
+        let actions = confirm["showIf"]["operation"].as_array().unwrap();
+        assert!(actions.contains(&json!("invoice.capture")));
+        assert!(actions.contains(&json!("order.refund")));
+        assert!(!actions.contains(&json!("order.list")));
+    }
 
     #[test]
     fn schema_is_valid_and_small_enough() {

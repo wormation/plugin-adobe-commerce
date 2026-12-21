@@ -5,7 +5,9 @@ server=${WORMATION_SERVER:-wormation-server}
 mkdir -p target/shared
 out=$(mktemp -d target/shared/.pack.XXXXXX)
 trap 'rm -rf "$out"' EXIT
-cargo build --locked --target wasm32-unknown-unknown --target-dir target --release --workspace --lib
+# Build the guests separately to avoid unifying their SDK protocol features.
+cargo build --locked --target wasm32-unknown-unknown --target-dir target --release --lib -p adobe-commerce
+cargo build --locked --target wasm32-unknown-unknown --target-dir target --release --lib -p order-sync
 wasm-tools component new target/wasm32-unknown-unknown/release/guest.wasm -o "$out/commerce.wasm"
 wasm-tools component new target/wasm32-unknown-unknown/release/order_sync.wasm -o "$out/order-sync.wasm"
 provider=fixtures/provider.toml

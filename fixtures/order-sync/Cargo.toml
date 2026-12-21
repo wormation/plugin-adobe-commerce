@@ -11,4 +11,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 serde_json.workspace = true
-wormation-plugin-sdk.workspace = true
+wormation-plugin-sdk = { workspace = true, features = ["guest"] }

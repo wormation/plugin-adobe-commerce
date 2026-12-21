@@ -1,6 +1,6 @@
 [package]
 name = "adobe-commerce"
-version = "2.0.0"
+version = "3.0.0"
 edition = "2024"
 description = "Wormation node for the Magento Open Source, Mage-OS and Adobe Commerce REST API"
 license = "MIT"
@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 serde_json.workspace = true
-wormation-plugin-sdk.workspace = true
+wormation-plugin-sdk = { workspace = true, features = ["guest-v3", "forms"] }
 
 [profile.release]
 opt-level = "s"
@@ -24,4 +24,4 @@ members = ["fixtures/order-sync"]
 
 [workspace.dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
-wormation-plugin-sdk = { version = "=0.3.0", features = ["guest", "forms"] }
+wormation-plugin-sdk = "=0.4.0"

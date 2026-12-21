@@ -3,6 +3,7 @@
     "origin": "https://shop.example.com",
     "fields": { "platform": "paas", "store_code": "default" }
   },
+  "resource": "product",
   "operation": "product.get",
   "sku": "{sku}"
 }

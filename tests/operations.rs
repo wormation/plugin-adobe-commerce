@@ -61,6 +61,9 @@ fn config(operation: &str, extra: Value) -> Map<String, Value> {
     .as_object()
     .unwrap()
     .clone();
+    if let Some(op) = ops::find_operation(operation) {
+        map.insert("resource".into(), json!(op.resource()));
+    }
     map.extend(extra.as_object().unwrap().clone());
     map
 }
@@ -2248,6 +2251,59 @@ fn execute_once_and_platforms() {
 }
 
 #[test]
+fn resource_and_operation_must_match_before_http() {
+    let mut mock = Mock::default();
+    for extra in [
+        json!({"resource":"invoice"}),
+        json!({"resource":"unknown"}),
+        json!({"resource":null}),
+        json!({"operation":null}),
+        json!({"operation":""}),
+        json!({"$expressions":{"resource":"{{ $json.kind }}"}}),
+        json!({"$expressions":{"operation":"{{ $json.action }}"}}),
+    ] {
+        let mut cfg = config("order.cancel", json!({"id": 7}));
+        cfg.extend(extra.as_object().unwrap().clone());
+        assert!(matches!(
+            ops::execute(&cfg, &[], &mut mock),
+            Err(Error::Config(_))
+        ));
+    }
+    let mut cfg = config("order.cancel", json!({"id": 7}));
+    cfg.remove("operation");
+    assert!(matches!(
+        ops::execute(&cfg, &[], &mut mock),
+        Err(Error::Config(_))
+    ));
+    assert!(mock.sent.is_empty());
+}
+
+#[test]
+fn split_results_keep_the_original_input_index() {
+    let mut mock = Mock::default().on("GET", "V1/a", 200, json!([])).on(
+        "GET",
+        "V1/b",
+        200,
+        json!([{"id":1},{"id":2}]),
+    );
+    let mut rows = Vec::new();
+    ops::execute_with(
+        &config(
+            "rest.request",
+            json!({"resource":"rest","path":"V1/{path}"}),
+        ),
+        &[json!({"path":"a"}), json!({"path":"b"})],
+        &mut mock,
+        |origin, row| rows.push((origin, row)),
+    )
+    .unwrap();
+    assert_eq!(
+        rows,
+        [(Some(1), json!({"id":1})), (Some(1), json!({"id":2}))]
+    );
+}
+
+#[test]
 fn configuration_errors() {
     let mut mock = Mock::default();
     let cases = [
@@ -2335,8 +2391,8 @@ fn configuration_errors() {
         ),
     ];
     for (extra, expected) in cases {
-        let mut cfg = config("product.list", json!({}));
-        cfg.extend(extra.as_object().unwrap().clone());
+        let operation = extra["operation"].as_str().unwrap_or("product.list");
+        let cfg = config(operation, extra.clone());
         match ops::execute(&cfg, &[], &mut mock) {
             Err(Error::Config(message)) => assert!(
                 message.contains(expected),

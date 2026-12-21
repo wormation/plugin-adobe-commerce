@@ -30,6 +30,10 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     manifest = json.loads(bundle.read_text())["manifest"]
     source = tomllib.loads(Path("manifest.toml").read_text())
+    assert manifest["protocol"] == "0.3.0"
+    policy = manifest["execution"]["adobecommerce.api"]
+    assert policy["automatic_retry"] is False
+    assert set(policy["requires"]) == {"http", "dependent-choices"}
     assert not manifest.get("requires_provider") and not manifest.get("credential_provider")
     assert manifest["hosts_from_credentials"] and manifest["hosts"] == ["ims-na1.adobelogin.com"]
     assert manifest["credential_bindings"] == [
@@ -56,18 +60,23 @@ with tempfile.TemporaryDirectory() as tmp:
     # connection data Wormation passes for a selected credential.
     shop = {"origin": "https://shop.example.com", "fields": {"platform": "paas"}}
     base = {"credential": shop}
+    states = write_json("states.json", {**base, "resource": "order", "operation": "orderState.list"})
+    output = subprocess.check_output([*cli, "test", bundle, "--items", "items.json", "--config", states])
+    expected = ["new", "pending_payment", "processing", "complete", "closed", "canceled", "holded", "payment_review"]
+    assert json.loads(output) == {"main": [{"state": state} for state in expected] * 2}
     cases = [
         # (artifact, items, config, expected stderr fragment)
         (component, "items.json", "config.json", DENIED),
-        (component, "items.json", write_json("category.json", {**base, "operation": "category.assignProduct", "scopeCode": "de", "id": "8", "sku": "{sku}"}), DENIED),
-        (component, "items.json", write_json("hierarchy.json", {**base, "operation": "store.hierarchy", "includeConfig": True}), DENIED),
-        (component, "items.json", write_json("invoice.json", {**base, "operation": "invoice.create", "id": "10"}), DENIED),
-        (component, "items.json", write_json("refund.json", {**base, "operation": "invoice.refund", "id": "10"}), "Confirm financial action"),
-        (component, "items.json", write_json("status.json", {**base, "operation": "order.setStatus", "id": "10"}), "Status is required"),
-        (component, "items.json", write_json("saas.json", {"credential": {"origin": "https://na1.api.commerce.adobe.com", "fields": {"platform": "saas", "tenant_id": "T1"}}, "operation": "order.list", "filters": "status=pending"}), DENIED),
-        (component, "items.json", write_json("rest.json", {**base, "operation": "rest.request", "method": "POST", "path": "V1/products/{sku}/media", "data": "{\"entry\": {}}"}), DENIED),
-        (bundle, "items.json", write_json("bad_rest_mode.json", {**base, "operation": "rest.request", "method": "POST", "path": "V1/orders", "restOutputMode": "table"}), "restOutputMode must be one of: direct, split, raw"),
-        (bundle, "items.json", write_json("bad_list_mode.json", {**base, "operation": "order.list", "outputMode": "direct"}), "outputMode must be one of: split, raw"),
+        (component, "items.json", write_json("category.json", {**base, "resource": "category", "operation": "category.assignProduct", "scopeCode": "de", "id": "8", "sku": "{sku}"}), DENIED),
+        (component, "items.json", write_json("hierarchy.json", {**base, "resource": "store", "operation": "store.hierarchy", "includeConfig": True}), DENIED),
+        (component, "items.json", write_json("invoice.json", {**base, "resource": "invoice", "operation": "invoice.create", "id": "10"}), DENIED),
+        (component, "items.json", write_json("refund.json", {**base, "resource": "invoice", "operation": "invoice.refund", "id": "10"}), "Confirm financial action"),
+        (bundle, "items.json", write_json("wrong_resource.json", {**base, "resource": "order", "operation": "invoice.capture", "id": "10", "confirm": True}), "choose a valid operation for resource"),
+        (component, "items.json", write_json("status.json", {**base, "resource": "order", "operation": "order.setStatus", "id": "10"}), "Status is required"),
+        (component, "items.json", write_json("saas.json", {"credential": {"origin": "https://na1.api.commerce.adobe.com", "fields": {"platform": "saas", "tenant_id": "T1"}}, "resource": "order", "operation": "order.list", "filters": "status=pending"}), DENIED),
+        (component, "items.json", write_json("rest.json", {**base, "resource": "rest", "operation": "rest.request", "method": "POST", "path": "V1/products/{sku}/media", "data": "{\"entry\": {}}"}), DENIED),
+        (bundle, "items.json", write_json("bad_rest_mode.json", {**base, "resource": "rest", "operation": "rest.request", "method": "POST", "path": "V1/orders", "restOutputMode": "table"}), "restOutputMode must be one of: direct, split, raw"),
+        (bundle, "items.json", write_json("bad_list_mode.json", {**base, "resource": "order", "operation": "order.list", "outputMode": "direct"}), "outputMode must be one of: split, raw"),
         (component, "items.json", write_json("defaults.json", base), DENIED),
         # Offline `plugin test` runs the bundle like the raw component (no saved
         # credentials or bindings), so the config's connection is used as given.
@@ -75,9 +84,11 @@ with tempfile.TemporaryDirectory() as tmp:
         (component, "items.json", write_json("no_connection.json", {"operation": "product.list"}), "select an Adobe Commerce connection"),
         (component, "items.json", write_json("bad_url.json", {"credential": {"origin": "shop.example.com", "fields": {}}}), "Service URL must start with https://"),
         (component, "items.json", write_json("saas_tenant.json", {"credential": {"origin": "https://x.example", "fields": {"platform": "saas"}}}), "use the full REST endpoint"),
-        (component, "items.json", write_json("bad_op.json", {**base, "operation": "order.explode"}), "unknown operation 'order.explode'"),
-        (component, "items.json", write_json("bad_filter.json", {**base, "operation": "order.list", "filters": "status"}), "invalid filter"),
-        (component, "items.json", write_json("bad_json.json", {**base, "operation": "customer.create", "data": "{nope"}), "data must be valid JSON"),
+        (component, "items.json", write_json("bad_op.json", {**base, "resource": "order", "operation": "order.explode"}), "choose a valid operation for resource"),
+        (component, "items.json", write_json("cleared_op.json", {**base, "resource": "product", "operation": None}), "choose a valid operation for resource"),
+        (component, "items.json", write_json("dynamic_op.json", {**base, "$expressions": {"operation": "{{ $json.action }}"}}), "choose a valid operation for resource"),
+        (component, "items.json", write_json("bad_filter.json", {**base, "resource": "order", "operation": "order.list", "filters": "status"}), "invalid filter"),
+        (component, "items.json", write_json("bad_json.json", {**base, "resource": "customer", "operation": "customer.create", "data": "{nope"}), "data must be valid JSON"),
         (component, "items.json", write_json("missing_sku.json", {**base, "operation": "product.get"}), "SKU is required for product.get"),
         (component, "items.json", write_json("missing_field.json", {**base, "operation": "product.get", "sku": "{product_sku}"}), "placeholder {product_sku} not found in input item 0"),
     ]

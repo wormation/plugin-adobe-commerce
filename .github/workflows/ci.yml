@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: wormation/wormation
-          ref: 091c717b5af361eece13c821ff6086fa5f65fc6f # v0.23.0
+          ref: 3148ea00a229b6814171c7b0ac5b518db6be4c92 # v0.53.0
           path: host
           persist-credentials: false
       - run: |
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: commerce
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "Requires Wormation v0.23.0+. Includes PaaS and SaaS credentials. Recreate v0.6.x provider connections in Adobe Commerce and test replacement nodes in a draft. Keep the provider and previous plugin available for existing flows." "adobe-commerce-${GITHUB_REF_NAME#v}.wormation-plugin"
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "Requires Wormation v0.53.0+ with plugin protocol 0.3.0 active. Choose Resource and Operation in a draft. Replace operation expressions with fixed choices and keep the previous plugin available for pinned flows." "adobe-commerce-${GITHUB_REF_NAME#v}.wormation-plugin"
         env:
           GH_TOKEN: ${{ github.token }}
