@@ -13,42 +13,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: wormation/wormation
-          ref: 3148ea00a229b6814171c7b0ac5b518db6be4c92 # v0.53.0
-          path: host
-          persist-credentials: false
-      - run: |
-          rustup toolchain install 1.99.0 --profile minimal --target wasm32-unknown-unknown
-          echo RUSTUP_TOOLCHAIN=1.99.0 >> "$GITHUB_ENV"
-      - run: cargo test --locked --workspace
-      - run: cargo build --locked -p wormation-server
-        working-directory: host
-        env:
-          CARGO_PROFILE_DEV_DEBUG: '0'
-          CARGO_INCREMENTAL: '0'
-      - run: cargo install wasm-tools --version 1.264.0 --locked
-      - run: sh build.sh
-      - run: python3 check.py
-        env:
-          WORMATION_SERVER: ${{ github.workspace }}/host/target/debug/wormation-server
-      - if: github.ref_type == 'tag'
-        uses: actions/upload-artifact@v4
-        with:
-          name: commerce
-          path: adobe-commerce-*.wormation-plugin
-          if-no-files-found: error
+      - run: rustup toolchain install 1.99.0 --profile minimal
+      - run: cargo +1.99.0 test --locked --workspace
+      # On tags the release workflow runs the same build.sh and check.py.
+      - if: github.ref_type != 'tag'
+        uses: wormation/plugin-release-action@97bca9720ae4b14fca1d9114e6a8bbf05b12967a # v1.15.0
   release:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: check
-    runs-on: ubuntu-24.04
     permissions:
       contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: commerce
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "Requires Wormation v0.53.0+ with plugin protocol 0.3.0 active. Choose Resource and Operation in a draft. Replace operation expressions with fixed choices and keep the previous plugin available for pinned flows." "adobe-commerce-${GITHUB_REF_NAME#v}.wormation-plugin"
-        env:
-          GH_TOKEN: ${{ github.token }}
+    uses: wormation/plugin-release-action/.github/workflows/release.yml@97bca9720ae4b14fca1d9114e6a8bbf05b12967a # v1.15.0
