@@ -6,6 +6,8 @@
 
 use serde_json::Value;
 
+pub const HTTP_BODY_LIMIT: usize = 2 * 1024 * 1024;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
     pub method: String,
@@ -200,10 +202,20 @@ impl<'t, T: Transport> Client<'t, T> {
         let body = match body {
             Some(value) => {
                 headers.push(("content-type".to_owned(), "application/json".to_owned()));
-                Some(serde_json::to_vec(value).map_err(|error| ApiError {
+                let bytes = serde_json::to_vec(value).map_err(|error| ApiError {
                     status: None,
                     message: error.to_string(),
-                })?)
+                })?;
+                if bytes.len() > HTTP_BODY_LIMIT {
+                    return Err(ApiError {
+                        status: None,
+                        message: format!(
+                            "encoded request is {} bytes (maximum 2 MiB); reduce the payload or split the import",
+                            bytes.len()
+                        ),
+                    });
+                }
+                Some(bytes)
             }
             None => None,
         };

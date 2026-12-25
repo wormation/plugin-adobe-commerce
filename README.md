@@ -270,12 +270,39 @@ For a **directory plugin** (`WORMATION_PLUGIN_DIR`, all tenants), copy
 hosts with `WORMATION_PLUGIN_HTTP_ALLOW=adobecommerce.api=shop.example.com`.
 Directory plugins can't use saved credentials.
 
-The host does not follow redirects, blocks private networks for tenant
-packages, and limits each request and response body to 2 MiB and each
-execution to 30 seconds. Lower **Maximum items** or **Page size** for large
-lists.
+The host does not follow redirects. Private addresses require an administrator's
+tenant network rule. This node allows 2 MiB per HTTP body. Default worker
+limits include 16 requests per run, 30 seconds, 128 MiB of guest memory and
+32 MiB of output. Several pages or inputs share that budget, including any
+extra requests to resolve increment IDs. The custom REST output limits above
+apply as well. The worker also limits WebAssembly instructions (fuel). In a
+v0.66.0 test with large strings, seven HTTP responses totaling 14 MiB of JSON
+output succeeded. Eight totaling 16 MiB exhausted fuel. The exact threshold
+depends on the data. Use smaller batches if a run reports `all fuel consumed`.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| Connection refused or domain blocked | Check the HTTPS origin, certificate chain, network rules and approved connection type. Use the final URL without a redirect. |
+| HTTP 401 or 403 | Check the integration's resource permissions and token validity. A store-views test alone cannot establish access to orders or products. For SaaS, check the instance ID, IMS host approval and Developer Console roles. Try an allowed read. |
+| No match, ambiguous order or HTTP 404 | Check store scope, case-sensitive SKU and ID mode. Preserve leading zeros on increment IDs. Compare the route with the shop's REST schema: B2B, imports, store mutations, webhooks and events need specific modules or editions. |
+| HTTP 429 or 503 | Respect the service's retry interval or wait for recovery. Reduce parallel reads. Check order, shipment or payment state before any manual retry of a write. |
+| Large response, request limit or timeout | Request fewer fields; keep `items` and `total_count` for searches. Lower **Page size** for a large page. Lower **Maximum items** or process individual pages in separate runs for a large result. |
+| Import exceeds 2 MiB | Split rows before the node. JSON includes wrappers and escaping; CSV expands to four bytes per three input bytes plus padding and the JSON envelope. JSON input items form one request. |
+| Invoice refund returns HTTP 400 mentioning `isValidDecimalRefundQty` | On Mage-OS 4.2.0 the invoice REST endpoint can reject a quantity even for a full offline refund. Check the order, invoice, credit memos and payment records before taking further action. Escalate the validation error to the shop administrator. |
+| Credit memo cancellation is rejected | Mage-OS 4.2.0 exposes this route but its service always refuses cancellation. Check what the installed service supports before planning a reversal. |
+| Shipment fails without a comment on v3.0.0 | Check for an existing shipment first. Upgrade the draft or provide a comment. A blank comment is omitted starting in v3.1.0. |
 
 ## Install
+
+**Upgrading from v3.0.0 to v3.1.0:** Keep the old version enabled for pinned
+flows. Review and activate the new package, select the compatible connection
+in a draft and compare a read before publishing. The node uses the same
+connection types, permissions, operation IDs and output modes. Shipment
+creation omits blank comments. Requests over 2 MiB fail before sending.
+Restore the old revision to roll back. Never replay a payment or shipment
+just to test an upgrade.
 
 **Upgrading to v3.0.0 (breaking):** Update the packer, server, workers and
 editor to Wormation 0.53.0+ and verify protocol 0.3.0 is active under
@@ -331,6 +358,20 @@ in a draft and test before publishing. Keep previous versions enabled while
 published flows or active runs depend on them.
 
 ## Examples
+
+### Products by price
+
+With the matching package enabled, use **Flows → Import JSON** to open
+[`smoke.json`](smoke.json) as an inactive draft. Select a saved shop connection
+with catalog read access in **List demo products**, then save and run. The file
+contains no credential, so the editor may show **Unavailable credential** until
+you select one. Use demo products with SKUs `DEMO-01` through `DEMO-12`,
+names `Demo product 1` through `Demo product 12` and prices 19 down to 8.
+The example reads three pages of five, five and two rows. The last step keeps
+SKU, name and numeric price, starting with `DEMO-12` at 8. An empty result
+means no SKU matched `sku~DEMO-*`; change the filter for your test shop.
+
+### Node settings
 
 Get every product named in the input items:
 
@@ -428,11 +469,14 @@ E2E_PROVIDER_BUNDLES="$PWD/../_plugins/plugin-adobe-commerce/target/shared" just
 Prerequisites: Rust 1.99 with `rustup target add wasm32-unknown-unknown`,
 `cargo install wasm-tools --version 1.264.0 --locked`, Python 3.11+, and
 `wormation-server` on `PATH` (or `WORMATION_SERVER=/abs/path/to/wormation-server`).
-Both guests use [Wormation Plugin SDK 0.4.0](https://crates.io/crates/wormation-plugin-sdk/0.4.0).
+Both guests use [Wormation Plugin SDK 0.6.0](https://crates.io/crates/wormation-plugin-sdk/0.6.0).
 Commerce uses `guest-v3` and `forms` with WIT `wormation:node@0.3.0`.
 The independent order-sync fixture stays on `guest` and `wormation:node@0.2.0`.
 The native schema test validates the full operation catalogue before packing.
 Use `wormation-server` v0.53.0 or later for packaging and checks.
+Before tagging, update the node type in `smoke.json` with the release version
+and SHA-256 of `plugin.wasm` built with the CI toolchain. The tag check verifies
+the pin. A different component build requires its own pin for a local import.
 
 With [just](https://just.systems/) installed, run `just package` to build
 `plugin.wasm` and create `adobe-commerce.wormation-plugin` in the repository

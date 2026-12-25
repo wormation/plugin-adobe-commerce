@@ -27,7 +27,7 @@ impl client::Transport for HostTransport {
             url: request.url,
             headers: request.headers,
             body: request.body,
-            max_response_bytes: 2 * 1024 * 1024,
+            max_response_bytes: client::HTTP_BODY_LIMIT as u32,
             timeout_ms: 30_000,
         })?;
         Ok(client::Response {

@@ -1631,12 +1631,15 @@ impl<T: Transport> Runner<'_, '_, T> {
                 let mut body = json!({
                     "notify": p.flag("notify")?,
                     "appendComment": p.flag("appendComment")?,
-                    "comment": {
-                        "extension_attributes": {},
-                        "comment": p.text("comment")?.unwrap_or_default(),
-                        "is_visible_on_front": u8::from(p.flag("visibleOnFront")?),
-                    },
                 });
+                // Mage-OS rejects a shipment with an empty comment object.
+                if let Some(comment) = p.text("comment")? {
+                    body["comment"] = json!({
+                        "extension_attributes": {},
+                        "comment": comment,
+                        "is_visible_on_front": u8::from(p.flag("visibleOnFront")?),
+                    });
+                }
                 for (setting, key) in [("tracks", "tracks"), ("shipItems", "items")] {
                     match p.json(setting)? {
                         Some(Value::Array(list)) => body[key] = Value::Array(list),

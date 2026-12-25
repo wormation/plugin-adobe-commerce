@@ -1,5 +1,5 @@
 id = "adobe-commerce"
-version = "3.0.0"
+version = "3.1.0"
 kinds = ["adobecommerce.api"]
 hosts = ["ims-na1.adobelogin.com"]
 hosts_from_credentials = true

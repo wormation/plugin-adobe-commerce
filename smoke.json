@@ -1,0 +1,25 @@
+{
+  "name": "Adobe Commerce · Products by price",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "trigger.start",
+      "configJson": "{}"
+    },
+    {
+      "id": "products",
+      "name": "List demo products",
+      "type": "tenantpkg.adobe-commerce.adobecommerce.api@3.1.0:59e043acbc10d49db89a6f670b70d4cec8b127e804daaa5d18430e234daf5b90",
+      "x": 300,
+      "configJson": "{\"resource\":\"product\",\"operation\":\"product.list\",\"filters\":\"sku~DEMO-*\",\"sort\":\"price:ASC,sku:ASC\",\"fields\":\"items[sku,name,price],total_count\",\"pageSize\":5,\"returnAll\":true,\"limit\":25}"
+    },
+    {
+      "id": "summary",
+      "type": "core.set",
+      "name": "Keep SKU, name and price",
+      "x": 600,
+      "configJson": "{\"keepOnlySet\":true,\"assignments\":[{\"name\":\"sku\",\"value\":\"{{ $json.sku }}\"},{\"name\":\"name\",\"value\":\"{{ $json.name }}\"},{\"name\":\"price\",\"type\":\"number\",\"value\":\"{{ $json.price }}\"}]}"
+    }
+  ],
+  "edges": [{"from": "start", "to": "products"}, {"from": "products", "to": "summary"}]
+}

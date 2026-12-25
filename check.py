@@ -31,6 +31,17 @@ with tempfile.TemporaryDirectory() as tmp:
     manifest = json.loads(bundle.read_text())["manifest"]
     source = tomllib.loads(Path("manifest.toml").read_text())
     assert manifest["protocol"] == "0.3.0"
+    example = json.loads(Path("smoke.json").read_text())
+    start, products, summary = example["nodes"]
+    assert start["type"] == "trigger.start" and summary["type"] == "core.set"
+    assert all("credential" not in json.loads(node["configJson"]) for node in example["nodes"])
+    assert json.loads(products["configJson"])["operation"] == "product.list"
+    prefix = f"tenantpkg.{manifest['id']}.adobecommerce.api@{manifest['version']}:"
+    assert products["type"].startswith(prefix), "Update the smoke.json version"
+    if os.getenv("GITHUB_REF_TYPE") == "tag":
+        assert products["type"] == prefix + hashlib.sha256(component.read_bytes()).hexdigest(), (
+            "Pin smoke.json to the release component before tagging"
+        )
     policy = manifest["execution"]["adobecommerce.api"]
     assert policy["automatic_retry"] is False
     assert set(policy["requires"]) == {"http", "dependent-choices"}

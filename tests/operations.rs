@@ -1591,6 +1591,28 @@ fn inventory_and_carts() {
 }
 
 #[test]
+fn ship_without_comment() {
+    for mut config in [
+        json!({}),
+        json!({"comment": ""}),
+        json!({"comment": " \n "}),
+        json!({"comment": "{note}"}),
+    ] {
+        config["id"] = json!("42");
+        config["shipItems"] = json!([{"order_item_id": 7, "qty": 1}]);
+        config["notify"] = json!(true);
+        config["visibleOnFront"] = json!(true);
+        let mut mock = Mock::default().on("POST", "V1/order/42/ship", 200, json!(9));
+        let result = run("shipment.create", config, json!([{"note": " "}]), &mut mock).unwrap();
+        assert_eq!(result, vec![json!({"orderId":42,"shipmentId":9})]);
+        assert_eq!(
+            body(&mock.sent[0]),
+            json!({"notify":true,"appendComment":false,"items":[{"order_item_id":7,"qty":1}]})
+        );
+    }
+}
+
+#[test]
 fn shipments() {
     let mut mock = Mock::default().on(
         "GET",
@@ -1624,7 +1646,7 @@ fn shipments() {
     let mut mock = Mock::default().on("POST", "V1/order/42/ship", 200, json!("9"));
     let out = run(
         "shipment.create",
-        json!({"id": "{order}", "notify": true, "comment": "Packed", "tracks": "[{\"carrier_code\": \"ups\", \"title\": \"UPS\", \"track_number\": \"{track}\"}]"}),
+        json!({"id": "{order}", "notify": true, "comment": "Packed", "visibleOnFront": true, "appendComment": true, "tracks": "[{\"carrier_code\": \"ups\", \"title\": \"UPS\", \"track_number\": \"{track}\"}]"}),
         json!([{"order": 42, "track": "1Z"}]),
         &mut mock,
     )
@@ -1632,7 +1654,7 @@ fn shipments() {
     assert_eq!(out, vec![json!({"orderId": 42, "shipmentId": "9"})]);
     assert_eq!(
         body(&mock.sent[0]),
-        json!({"notify": true, "appendComment": false, "comment": {"extension_attributes": {}, "comment": "Packed", "is_visible_on_front": 0}, "tracks": [{"carrier_code": "ups", "title": "UPS", "track_number": "1Z"}]})
+        json!({"notify": true, "appendComment": true, "comment": {"extension_attributes": {}, "comment": "Packed", "is_visible_on_front": 1}, "tracks": [{"carrier_code": "ups", "title": "UPS", "track_number": "1Z"}]})
     );
     let mut mock = Mock::default();
     assert!(matches!(
@@ -2020,6 +2042,44 @@ fn webhooks_and_events() {
         &mut mock,
     )
     .unwrap();
+}
+
+#[test]
+fn import_limit_counts_json_and_base64_overhead_before_sending() {
+    let limit = guest::client::HTTP_BODY_LIMIT;
+    for (op, endpoint) in [
+        ("import.json", "V1/import/json"),
+        ("import.csv", "V1/import/csv"),
+    ] {
+        let config = |size| {
+            if op == "import.csv" {
+                json!({"csvData":"x".repeat(size)})
+            } else {
+                json!({"importSource":"data","data":[{"sku":"x".repeat(size)}]})
+            }
+        };
+        let mut sample = Mock::default().on("POST", endpoint, 200, json!([]));
+        run(op, config(3), json!([]), &mut sample).unwrap();
+        let encoded = sample.sent[0].body.as_ref().unwrap().len();
+        let remaining = limit - encoded;
+        // CSV is encoded in groups of three input bytes and four output bytes.
+        let size = 3 + if op == "import.csv" {
+            remaining / 4 * 3
+        } else {
+            remaining
+        };
+        let mut accepted = Mock::default().on("POST", endpoint, 200, json!([]));
+        run(op, config(size), json!([]), &mut accepted).unwrap();
+        let actual = accepted.sent[0].body.as_ref().unwrap().len();
+        assert_eq!(
+            actual,
+            limit - if op == "import.csv" { remaining % 4 } else { 0 }
+        );
+        let mut denied = Mock::default();
+        let error = run(op, config(size + 1), json!([]), &mut denied).unwrap_err();
+        assert!(matches!(error, Error::Execution(m) if m.contains("maximum 2 MiB")));
+        assert!(denied.sent.is_empty());
+    }
 }
 
 #[test]

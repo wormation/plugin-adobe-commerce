@@ -85,7 +85,7 @@ fn operation_fields() -> Vec<Field> {
         ]),
         field(
             "path",
-            "Endpoint path",
+            "Path relative to REST base",
             "string",
             json!("V1/store/storeViews"),
         )
@@ -97,7 +97,7 @@ fn operation_fields() -> Vec<Field> {
                 "Default (entity ID; order/shipment get allows fallback)",
             ),
             option("entity", "Entity ID"),
-            option("increment", "Increment ID"),
+            option("increment", "Increment ID (keep leading zeros)"),
         ]),
         field("code", "Code", "string", json!("")),
         field(
@@ -125,23 +125,29 @@ fn operation_fields() -> Vec<Field> {
         field("afterId", "After category ID", "string", json!("")),
         field("position", "Product position", "string", json!("0")),
         field("state", "Order state", "string", json!("")),
-        field("since", "Updated since", "string", json!("")),
+        field("since", "Since (YYYY-MM-DD HH:MM:SS)", "string", json!("")),
         field("orderId", "Filter by order ID", "string", json!("")),
         field(
             "items",
-            "Document items (JSON array; blank for all)",
+            "Items (JSON array; blank = all eligible)",
             "code",
             json!(""),
         ),
         field(
             "arguments",
-            "Document arguments (JSON object)",
+            "Creation arguments (JSON object)",
             "code",
             json!(""),
         ),
-        field("capture", "Capture payment", "boolean", json!(false)),
-        field("online", "Refund online", "boolean", json!(false)),
-        Field::switch("confirm", "Confirm financial action").default_value(false),
+        field("capture", "Capture payment now", "boolean", json!(false)),
+        field(
+            "online",
+            "Refund via payment provider",
+            "boolean",
+            json!(false),
+        ),
+        Field::switch("confirm", "Confirm financial action (check before rerun)")
+            .default_value(false),
         field("id", "ID", "string", json!("")).placeholder("42 or {entity_id}"),
         field("sku", "SKU", "string", json!("")).placeholder("24-MB01 or {sku}"),
         field("attributeCode", "Attribute code", "string", json!("")).placeholder("color"),
@@ -181,13 +187,13 @@ fn operation_fields() -> Vec<Field> {
         ),
         field(
             "shipItems",
-            "Items to ship (JSON array, empty ships all)",
+            "Items to ship (blank ships all)",
             "code",
             json!(""),
         )
-        .placeholder(r#"[{"order_item_id": 1, "qty": 1}]"#),
-        field("tracks", "Tracking numbers (JSON array)", "code", json!(""))
-            .placeholder(r#"[{"carrier_code": "ups", "title": "UPS", "track_number": "1Z..."}]"#),
+        .placeholder(r#"[{"order_item_id":1,"qty":1}]"#),
+        field("tracks", "Tracking numbers", "code", json!(""))
+            .placeholder(r#"[{"carrier_code":"ups","title":"UPS","track_number":"1Z"}]"#),
         field("carrierCode", "Carrier code", "string", json!("")).placeholder("ups"),
         field("trackTitle", "Carrier title", "string", json!("")),
         field("trackNumber", "Tracking number", "string", json!("")),
@@ -249,7 +255,13 @@ fn operation_fields() -> Vec<Field> {
             option("customer_finance", "Customer finances"),
             option("stock_sources", "Stock sources"),
         ]),
-        field("behavior", "Import behavior", "select", json!("append")).options(vec![
+        field(
+            "behavior",
+            "Import action on matching rows",
+            "select",
+            json!("append"),
+        )
+        .options(vec![
             option("append", "Add/Update"),
             option("replace", "Replace"),
             option("delete_entity", "Delete"),
@@ -266,12 +278,12 @@ fn operation_fields() -> Vec<Field> {
         ]),
         field(
             "allowedErrorCount",
-            "Allowed error count",
+            "Allowed errors (0–1000000)",
             "number",
             json!(10),
         ),
-        field("csvData", "CSV data", "code", json!(""))
-            .placeholder("sku,name,price\n24-MB01,Joust Duffle Bag,34"),
+        field("csvData", "CSV with header (plain text)", "code", json!(""))
+            .placeholder("sku,price\nMH01,34"),
         field("fieldSeparator", "Field separator", "string", json!(",")),
         field(
             "multiValueSeparator",
@@ -281,32 +293,33 @@ fn operation_fields() -> Vec<Field> {
         ),
         field(
             "emptyValueConstant",
-            "Empty attribute value constant",
+            "Marker to clear an attribute",
             "string",
             json!("__EMPTY__VALUE__"),
         ),
         field(
             "imagesFileDir",
-            "Images file directory",
+            "Image directory on shop server",
             "string",
             json!(""),
         ),
         field("data", "Data (JSON)", "code", json!(""))
-            .placeholder(r#"{"firstname": "{first_name}", "lastname": "Doe"}"#),
-        field(
-            "filters",
-            "Filters (one group per line, || for OR)",
-            "text",
-            json!(""),
-        )
-        .placeholder("status=pending || status=processing\ngrand_total>=100\nsku~MH*"),
+            .description("Use {field} per item. Omit the entity wrapper for sales saves."),
+        field("filters", "Filters", "text", json!(""))
+            .description("Lines use AND; || means OR. sku~MH* matches the prefix MH."),
         field("sort", "Sort", "string", json!("")).placeholder("created_at:DESC, entity_id"),
-        field("returnAll", "Return all pages", "boolean", json!(false)),
-        field("limit", "Maximum items (return all)", "number", json!(1000)),
-        field("page", "Page", "number", json!(1)),
-        field("pageSize", "Page size", "number", json!(20)),
-        field("fields", "Response fields", "string", json!(""))
-            .placeholder("items[sku,name,price],total_count"),
+        field(
+            "returnAll",
+            "Return all pages from page 1",
+            "boolean",
+            json!(false),
+        ),
+        field("limit", "Maximum items (1–100000)", "number", json!(1000)),
+        field("page", "Page (1–1000000)", "number", json!(1)),
+        field("pageSize", "Page size (1–10000)", "number", json!(20)),
+        field("fields", "Response fields", "string", json!("")).description(
+            "Limit the reply: items[sku,name],total_count. Keep total_count for paging.",
+        ),
         field("outputMode", "Output", "select", json!("split")).options(vec![
             option("split", "One item per result"),
             option("raw", "Whole response as one item"),
@@ -354,7 +367,7 @@ pub fn config_schema() -> Value {
     }
     fields.push(
         field("scopeCode", "Store scope (PaaS)", "string", json!(""))
-            .placeholder("Blank: connection; /: default; all; or {store_code}")
+            .description("Blank inherits the connection; / removes scope; all selects all views.")
             .render(),
     );
     fields.push(
@@ -430,9 +443,11 @@ mod tests {
     #[test]
     fn schema_is_valid_and_small_enough() {
         // Keep the full catalogue check out of the fuel-limited descriptors export.
-        let schema = wormation_plugin_sdk::forms::schema(config_schema()).unwrap();
+        let schema = config_schema();
         let text = schema.to_string();
+        println!("Adobe Commerce form: {} bytes", text.len());
         assert!(text.len() < 32 * 1024, "form is {} bytes", text.len());
+        let schema = wormation_plugin_sdk::forms::schema(schema).unwrap();
         let fields = schema["fields"].as_array().unwrap();
         let mut names = std::collections::HashSet::new();
         for field in fields {

@@ -1,6 +1,6 @@
 [package]
 name = "adobe-commerce"
-version = "3.0.0"
+version = "3.1.0"
 edition = "2024"
 description = "Wormation node for the Magento Open Source, Mage-OS and Adobe Commerce REST API"
 license = "MIT"
@@ -24,4 +24,4 @@ members = ["fixtures/order-sync"]
 
 [workspace.dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
-wormation-plugin-sdk = "=0.4.0"
+wormation-plugin-sdk = "=0.6.0"
