@@ -90,6 +90,23 @@ with tempfile.TemporaryDirectory() as tmp:
     output = subprocess.check_output([*cli, "test", bundle, "--kind", "adobecommerce.order", "--items", "items.json", "--config", states])
     expected = ["new", "pending_payment", "processing", "complete", "closed", "canceled", "holded", "payment_review"]
     assert json.loads(output) == {"main": [{"state": state} for state in expected] * 2}
+    removed_actions = {
+        "invoice": ("void",),
+        "creditMemo": ("cancel",),
+        **{resource: ("update", "delete") for resource in ("website", "storeGroup", "storeView")},
+    }
+    for resource, actions in removed_actions.items():
+        for action in actions:
+            removed = write_json(f"removed-{resource}-{action}.json", {
+                **base, "resource": resource, "operation": f"{resource}.{action}",
+                "id": "7", "confirm": True, "data": '{"name":"Renamed"}',
+            })
+            for kind in ("adobecommerce.api", f"adobecommerce.{resource.lower()}"):
+                proc = subprocess.run(
+                    [*cli, "test", bundle, "--kind", kind, "--items", "items.json", "--config", removed],
+                    capture_output=True, text=True,
+                )
+                assert proc.returncode and "choose a valid operation for resource" in proc.stderr, proc.stderr
     cases = [
         # (artifact, items, config, expected stderr fragment)
         (component, "items.json", "config.json", DENIED),

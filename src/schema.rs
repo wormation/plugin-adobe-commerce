@@ -220,11 +220,11 @@ fn operation_fields() -> Vec<Field> {
         field("creditOperationType", "Operation type", "select", json!("")).options(vec![
             option("", "Default (Allocate / Purchase)"),
             option("1", "Allocate (1)"),
-            option("2", "Reimburse (2)"),
+            option("2", "Update (2)"),
             option("3", "Purchase (3)"),
-            option("4", "Refund (4)"),
-            option("5", "Revert (5)"),
-            option("6", "Currency update (6)"),
+            option("4", "Reimburse (4)"),
+            option("5", "Refund (5)"),
+            option("6", "Revert (6)"),
         ]),
         field(
             "purchaseOrder",
@@ -427,6 +427,12 @@ pub fn resource_schema(resource: &str) -> Value {
             "id" if resource == "company" => {
                 "Choose a company for credit reads and history. For balance changes enter the credit profile ID. Role lookups return role IDs."
             }
+            "id" if resource == "event" => {
+                "Use the Adobe provider_id for reads and deletion. Deletion unregisters the provider in Commerce. Check its subscriptions first."
+            }
+            "hookName" => {
+                "Use the exact hook_name. Unsubscribe requires a unique name across all batches."
+            }
             "id" if resource == "purchaseOrderCart" => {
                 "Enter the purchase order cart ID supplied by the B2B checkout."
             }
@@ -458,6 +464,9 @@ pub fn resource_schema(resource: &str) -> Value {
             }
             "salesChannelType" => {
                 "Use website for standard Magento inventory. Other channel types require shop support."
+            }
+            "csvData" => {
+                "SaaS converts CSV to JSON before import. Use unique column names and the default multi-value and empty-value settings. PaaS uses the native CSV endpoint."
             }
             "emptyValueConstant" => {
                 "Use this exact marker in the CSV to clear an existing attribute value."

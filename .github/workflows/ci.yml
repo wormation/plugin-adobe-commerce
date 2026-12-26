@@ -17,10 +17,10 @@ jobs:
       - run: cargo +1.99.0 test --locked --workspace
       # On tags the release workflow runs the same build.sh and check.py.
       - if: github.ref_type != 'tag'
-        uses: wormation/plugin-release-action@435994cffb76a0b301b69980d0a38d330279679f # Wormation 0.67.0
+        uses: wormation/plugin-release-action@d1ae6059f10ea08b91a55dbc2f27c4ee709c9b37 # Wormation 0.68.0
   release:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: check
     permissions:
       contents: write
-    uses: wormation/plugin-release-action/.github/workflows/release.yml@435994cffb76a0b301b69980d0a38d330279679f # Wormation 0.67.0
+    uses: wormation/plugin-release-action/.github/workflows/release.yml@d1ae6059f10ea08b91a55dbc2f27c4ee709c9b37 # Wormation 0.68.0

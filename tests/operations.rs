@@ -299,8 +299,6 @@ fn sales_writes() {
             "V1/invoices/7/capture",
             json!({}),
         ),
-        ("invoice.void", "POST", "V1/invoices/7/void", json!({})),
-        ("creditMemo.cancel", "PUT", "V1/creditmemo/7", json!({})),
         (
             "creditMemo.refund",
             "POST",
@@ -340,6 +338,33 @@ fn sales_writes() {
         } else {
             assert_eq!(body(&mock.sent[0]), expected, "{op}")
         }
+    }
+}
+
+#[test]
+fn removed_operations_reject_saved_settings_before_http() {
+    for op in [
+        "invoice.void",
+        "creditMemo.cancel",
+        "website.update",
+        "website.delete",
+        "storeGroup.update",
+        "storeGroup.delete",
+        "storeView.update",
+        "storeView.delete",
+    ] {
+        let mut mock = Mock::default();
+        let resource = op.split_once('.').unwrap().0;
+        let result = run(
+            op,
+            json!({"resource":resource,"id":"7","confirm":true,"data":{"name":"Renamed"}}),
+            json!([{}]),
+            &mut mock,
+        );
+        assert!(
+            matches!(result, Err(Error::Config(message)) if message.contains("unknown operation"))
+        );
+        assert!(mock.sent.is_empty(), "{op}");
     }
 }
 
@@ -389,8 +414,6 @@ fn partial_documents_and_financial_guards() {
         "order.refund",
         "invoice.refund",
         "invoice.capture",
-        "invoice.void",
-        "creditMemo.cancel",
         "creditMemo.refund",
         "order.setStatus",
     ] {
@@ -1009,10 +1032,10 @@ fn websites() -> Value {
 
 #[test]
 fn stores_websites_groups_views() {
-    for (prefix, endpoint, key) in [
-        ("website", "V1/store/websites", "website"),
-        ("storeGroup", "V1/store/storeGroups", "group"),
-        ("storeView", "V1/store/storeViews", "store"),
+    for (prefix, endpoint) in [
+        ("website", "V1/store/websites"),
+        ("storeGroup", "V1/store/storeGroups"),
+        ("storeView", "V1/store/storeViews"),
     ] {
         let mut mock = Mock::default().on("GET", endpoint, 200, websites());
         let out = run(
@@ -1062,58 +1085,11 @@ fn stores_websites_groups_views() {
         )
         .unwrap();
         assert_eq!(out.len(), 2);
-
-        let mut mock = Mock::default().on("GET", endpoint, 200, websites()).on(
-            "PUT",
-            &format!("{endpoint}/1"),
-            200,
-            json!({"id": 1, "code": "base", "name": "Renamed"}),
-        );
-        let out = run(
-            &format!("{prefix}.update"),
-            json!({"id": "1", "data": "{\"name\": \"Renamed\"}"}),
-            json!([]),
-            &mut mock,
-        )
-        .unwrap();
-        assert_eq!(out[0]["name"], "Renamed");
-        assert_eq!(
-            body(&mock.sent[1]),
-            json!({key: {"id": 1, "code": "base", "name": "Renamed", "default_group_id": 1}})
-        );
-
-        let mut mock = Mock::default().on("DELETE", &format!("{endpoint}/2"), 200, json!(true));
-        let out = run(
-            &format!("{prefix}.delete"),
-            json!({"id": "2"}),
-            json!([]),
-            &mut mock,
-        )
-        .unwrap();
-        assert_eq!(out, vec![json!({"id": 2, "result": true})]);
     }
     // Explicit names for the coverage check:
-    let _ = [
-        "website.list",
-        "website.get",
-        "website.search",
-        "website.update",
-        "website.delete",
-    ];
-    let _ = [
-        "storeGroup.list",
-        "storeGroup.get",
-        "storeGroup.search",
-        "storeGroup.update",
-        "storeGroup.delete",
-    ];
-    let _ = [
-        "storeView.list",
-        "storeView.get",
-        "storeView.search",
-        "storeView.update",
-        "storeView.delete",
-    ];
+    let _ = ["website.list", "website.get", "website.search"];
+    let _ = ["storeGroup.list", "storeGroup.get", "storeGroup.search"];
+    let _ = ["storeView.list", "storeView.get", "storeView.search"];
 
     let mut mock = Mock::default().on(
         "GET",
@@ -1918,6 +1894,119 @@ fn tax_and_b2b() {
         &mut mock,
     )
     .unwrap();
+}
+
+#[test]
+fn projected_empty_pages_are_not_records() {
+    for page in [
+        json!({"items":null,"total_count":0}),
+        json!({"total_count":0}),
+        json!({"items":null,"total_count":5}),
+    ] {
+        for all in [false, true] {
+            for mode in ["split", "raw"] {
+                let mut mock = Mock::default().on("GET", "V1/products", 200, page.clone());
+                let out = run(
+                    "product.list",
+                    json!({"returnAll":all,"outputMode":mode}),
+                    json!([]),
+                    &mut mock,
+                )
+                .unwrap();
+                if mode == "split" {
+                    assert!(out.is_empty());
+                } else if all {
+                    assert_eq!(
+                        out,
+                        vec![json!({"items":[],"total_count":page["total_count"]})]
+                    );
+                } else {
+                    assert_eq!(out, vec![page.clone()]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn saas_csv_preserves_cells_and_uses_one_json_request() {
+    let settings = json!({
+        "credential":{"origin":"https://shop.test", "fields":{"platform":"saas","tenant_id":"rest"}},
+        "csvData":"\u{feff}sku;name;note\r\n001;\"a;\"\"b\"\"\";\r\n002;two;\"line\nbreak\"",
+        "fieldSeparator":";", "multiValueSeparator":",", "emptyValueConstant":"__EMPTY__VALUE__",
+        "behavior":"replace", "allowedErrorCount": 0
+    });
+    for status in [200, 503] {
+        let mut mock = Mock::default().on("POST", "V1/import/json", status, json!(["processed"]));
+        let result = run("import.csv", settings.clone(), json!([]), &mut mock);
+        assert_eq!(result.is_ok(), status == 200);
+        assert_eq!(mock.sent.len(), 1);
+        assert_eq!(
+            body(&mock.sent[0]),
+            json!({"source":{
+                "entity":"catalog_product","behavior":"replace","allowed_error_count":0,
+                "validation_strategy":"validation-stop-on-errors",
+                "items":[{"sku":"001","name":"a;\"b\"","note":""},{"sku":"002","name":"two","note":"line\nbreak"}]
+            }})
+        );
+    }
+    for (field, invalid) in [
+        ("csvData", "sku;sku\n1;2"),
+        ("csvData", "sku;\n1;2"),
+        ("csvData", "sku\n"),
+        ("csvData", "sku;name\n1"),
+        ("csvData", "sku\n1;2"),
+        ("csvData", "sku\n\"unfinished"),
+        ("csvData", "sku\n\"a\"b"),
+        ("csvData", "sku\na\"b"),
+        ("fieldSeparator", "::"),
+        ("multiValueSeparator", "/"),
+        ("imagesFileDir", "images"),
+        ("emptyValueConstant", "NONE"),
+    ] {
+        let mut bad = settings.clone();
+        bad[field] = json!(invalid);
+        assert!(matches!(
+            run("import.csv", bad, json!([]), &mut Mock::default()),
+            Err(Error::Config(_))
+        ));
+    }
+}
+
+#[test]
+fn provider_lookup_uses_adobe_ids_and_preserves_saved_reads() {
+    let providers = json!([
+        {"id": 7, "provider_id": "first"},
+        {"provider_id": "7", "label": "SaaS"},
+        {"id": 8, "provider_id": "last"}
+    ]);
+    for (id, index) in [("7", 1), ("8", 2), ("first", 0)] {
+        let mut mock =
+            Mock::default().on("GET", "V1/eventing/eventProvider", 200, providers.clone());
+        let rows = run("eventProvider.get", json!({"id": id}), json!([]), &mut mock).unwrap();
+        assert_eq!(rows, vec![providers[index].clone()]);
+    }
+}
+
+#[test]
+fn duplicate_hook_names_never_unsubscribe_an_arbitrary_batch() {
+    let mut mock = Mock::default().on(
+        "GET",
+        "V1/webhooks/list",
+        200,
+        json!([
+            {"hook_name":"shared","batch_name":"first"},
+            {"hook_name":"shared","batch_name":"second"}
+        ]),
+    );
+    let result = run(
+        "webhook.unsubscribe",
+        json!({"hookName":"shared"}),
+        json!([]),
+        &mut mock,
+    );
+    assert!(matches!(result, Err(Error::Execution(m)) if m.contains("Multiple webhook")));
+    assert_eq!(mock.sent.len(), 1);
 }
 
 #[test]

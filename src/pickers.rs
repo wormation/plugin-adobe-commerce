@@ -63,7 +63,7 @@ fn source(op: &Operation, field: &str) -> Option<Source> {
             {
                 ("company", "company_name", "id", true)
             }
-            (_, "eventProvider") => ("eventing/eventProvider", "label", "id", false),
+            (_, "eventProvider") => ("eventing/eventProvider", "label", "provider_id", false),
             _ => return None,
         },
         _ => return None,
@@ -131,6 +131,9 @@ pub fn routes(resource: &str) -> Value {
 #[test]
 fn financial_and_shipping_ids_use_the_correct_collection() {
     for connection in ["paas", "saas"] {
+        let provider = &routes("event")[format!("{connection}_id_eventing_eventProvider")];
+        assert_eq!(provider["value"], "/provider_id");
+        assert_eq!(provider["label"], json!(["/label", "/provider_id"]));
         let accepts = |resource, collection: &str, operation: &str| {
             routes(resource)[format!("{connection}_id_{collection}")]["when"]["operation"]
                 .as_array()

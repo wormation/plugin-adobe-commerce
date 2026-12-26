@@ -1,5 +1,5 @@
 id = "adobe-commerce"
-version = "3.1.0"
+version = "4.0.0"
 kinds = ["adobecommerce.api", "adobecommerce.product", "adobecommerce.attribute", "adobecommerce.category", "adobecommerce.inventory", "adobecommerce.customer", "adobecommerce.cart", "adobecommerce.order", "adobecommerce.invoice", "adobecommerce.creditmemo", "adobecommerce.shipment", "adobecommerce.transaction", "adobecommerce.company", "adobecommerce.purchaseordercart", "adobecommerce.website", "adobecommerce.store", "adobecommerce.storegroup", "adobecommerce.storeview", "adobecommerce.directory", "adobecommerce.taxclass", "adobecommerce.import", "adobecommerce.webhook", "adobecommerce.event", "adobecommerce.connection", "adobecommerce.rest"]
 hosts = ["ims-na1.adobelogin.com"]
 hosts_from_credentials = true

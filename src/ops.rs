@@ -7,6 +7,7 @@ use crate::search::{self, Criteria};
 use crate::template::Scope;
 
 mod categories;
+mod csv;
 mod sales;
 mod stores;
 
@@ -577,6 +578,7 @@ fn is_client_error(error: &ApiError) -> bool {
 
 pub struct Runner<'c, 't, T: Transport> {
     pub client: &'c mut Client<'t, T>,
+    platform: Platform,
     rest_budget: &'c mut RestBudget,
 }
 
@@ -601,6 +603,12 @@ impl<T: Transport> Runner<'_, '_, T> {
             let mut params = criteria.to_params();
             params.extend(query);
             let response = self.client.get(endpoint, &params)?;
+            // Commerce SaaS can project an empty collection as items: null.
+            // Preserve a single raw response verbatim, but never emit its
+            // metadata as a downstream record.
+            if matches!(mode, OutputMode::Split) && empty_page(&response) {
+                return Ok(Vec::new());
+            }
             return Ok(emit(response, mode, "value"));
         }
 
@@ -617,6 +625,9 @@ impl<T: Transport> Runner<'_, '_, T> {
                 .get("total_count")
                 .and_then(Value::as_u64)
                 .or(total);
+            if empty_page(&response) {
+                break;
+            }
             let items = items_of(response);
             let received = items.len() as u64;
             all.extend(items);
@@ -681,27 +692,6 @@ impl<T: Transport> Runner<'_, '_, T> {
         Ok(emit(Value::Array(matches), mode, "value"))
     }
 
-    /// PUT `{key: {...current, ...data, id}}`, like the CLI's edit prompts.
-    fn local_update(
-        &mut self,
-        list_endpoint: &str,
-        endpoint: &str,
-        key: &str,
-        p: &Params,
-        what: &str,
-    ) -> Result<Vec<Value>> {
-        let id = p.required("id", "ID")?;
-        let data = p.json_object("data", "Data")?;
-        let mut entity = self.local_find(list_endpoint, &id, what)?;
-        entity.extend(data);
-        entity.insert("id".into(), id_value(&id));
-        let result = self.client.put(
-            &format!("{endpoint}/{}", encode_component(&id)),
-            &json!({ key: entity }),
-        )?;
-        Ok(emit(result, OutputMode::Raw, "result"))
-    }
-
     fn delete(&mut self, endpoint: &str, p: &Params) -> Result<Vec<Value>> {
         let id = p.required("id", "ID")?;
         let result = self
@@ -756,14 +746,6 @@ impl<T: Transport> Runner<'_, '_, T> {
                 )?)])
             }
             "website.search" => self.local_search("V1/store/websites", p),
-            "website.update" => self.local_update(
-                "V1/store/websites",
-                "V1/store/websites",
-                "website",
-                p,
-                "Website",
-            ),
-            "website.delete" => self.delete("V1/store/websites", p),
             "storeGroup.list" => self.local_list("V1/store/storeGroups", p),
             "storeGroup.get" => {
                 let id = p.required("id", "ID")?;
@@ -774,14 +756,6 @@ impl<T: Transport> Runner<'_, '_, T> {
                 )?)])
             }
             "storeGroup.search" => self.local_search("V1/store/storeGroups", p),
-            "storeGroup.update" => self.local_update(
-                "V1/store/storeGroups",
-                "V1/store/storeGroups",
-                "group",
-                p,
-                "Store group",
-            ),
-            "storeGroup.delete" => self.delete("V1/store/storeGroups", p),
             "storeView.list" => self.local_list("V1/store/storeViews", p),
             "storeView.get" => {
                 let id = p.required("id", "ID")?;
@@ -792,14 +766,6 @@ impl<T: Transport> Runner<'_, '_, T> {
                 )?)])
             }
             "storeView.search" => self.local_search("V1/store/storeViews", p),
-            "storeView.update" => self.local_update(
-                "V1/store/storeViews",
-                "V1/store/storeViews",
-                "store",
-                p,
-                "Store view",
-            ),
-            "storeView.delete" => self.delete("V1/store/storeViews", p),
             "storeConfig.list" => self.simple_list("V1/store/storeConfigs", p, "value"),
             "customerGroup.get" => self.get_by_id("V1/customerGroups", p),
             "country.list" => self.simple_list("V1/directory/countries", p, "value"),
@@ -1223,12 +1189,19 @@ impl<T: Transport> Runner<'_, '_, T> {
             }
             "webhook.unsubscribe" => {
                 let name = p.required("hookName", "Webhook name")?;
-                let webhook = items_of(self.client.get("V1/webhooks/list", &[])?)
+                let mut matches = items_of(self.client.get("V1/webhooks/list", &[])?)
                     .into_iter()
-                    .find(|hook| {
+                    .filter(|hook| {
                         hook.get("hook_name").and_then(Value::as_str) == Some(name.as_str())
-                    })
+                    });
+                let webhook = matches
+                    .next()
                     .ok_or_else(|| Error::Execution(format!("Webhook \"{name}\" not found")))?;
+                if matches.next().is_some() {
+                    return Err(Error::Execution(
+                        "Multiple webhook subscriptions share this name. Select the batch in Commerce instead.".into(),
+                    ));
+                }
                 let result = self
                     .client
                     .post("V1/webhooks/unsubscribe", &json!({ "webhook": webhook }))?;
@@ -1252,14 +1225,14 @@ impl<T: Transport> Runner<'_, '_, T> {
             "eventProvider.list" => self.simple_list("V1/eventing/eventProvider", p, "value"),
             "eventProvider.get" => {
                 let id = p.required("id", "Provider ID")?;
-                let found = items_of(self.client.get("V1/eventing/eventProvider", &[])?)
+                // Adobe identifies providers by provider_id. Some installations
+                // also expose a local row id used in previously saved reads.
+                let providers = items_of(self.client.get("V1/eventing/eventProvider", &[])?);
+                let found = ["provider_id", "id"]
                     .into_iter()
-                    .find(|provider| match provider.get("id") {
-                        Some(value) => id_matches(value, &id),
-                        None => false,
-                    })
+                    .find_map(|field| providers.iter().find(|p| id_matches(&p[field], &id)))
                     .ok_or_else(|| Error::Execution(format!("Event Provider '{id}' not found")))?;
-                Ok(vec![found])
+                Ok(vec![found.clone()])
             }
             "eventProvider.create" => {
                 let data = p.json_object("data", "Data")?;
@@ -1563,6 +1536,15 @@ impl<T: Transport> Runner<'_, '_, T> {
             .text_raw("csvData")?
             .filter(|text| !text.trim().is_empty())
             .ok_or_else(|| Error::Config("csvData is required for import.csv".into()))?;
+        if self.platform == Platform::Saas {
+            // SaaS only offers the JSON import route. Decide before sending
+            // anything: a failed import must never trigger a second write.
+            source.insert("items".into(), csv::rows(p, &csv)?);
+            let response = self
+                .client
+                .post("V1/import/json", &json!({"source": source}))?;
+            return Ok(emit(response, OutputMode::Raw, "result"));
+        }
         source.insert("csv_data".into(), Value::String(base64(csv.as_bytes())));
         for (setting, key) in [
             ("fieldSeparator", "import_field_separator"),
@@ -1583,6 +1565,11 @@ impl<T: Transport> Runner<'_, '_, T> {
             .map_err(|e| not_found_hint(e, "V1/import/csv", "ensure the instance provides the Import API (Magento Open Source / Adobe Commerce 2.4.7 or later)"))?;
         Ok(emit(result, OutputMode::Raw, "result"))
     }
+}
+
+fn empty_page(response: &Value) -> bool {
+    response.get("items").is_some_and(Value::is_null)
+        || (response.get("items").is_none() && response.get("total_count") == Some(&json!(0)))
 }
 
 pub fn base64(input: &[u8]) -> String {
@@ -1673,6 +1660,7 @@ pub fn execute_with<T: Transport>(
             .map_err(Error::Config)?;
         let mut runner = Runner {
             client: &mut client,
+            platform: settings.platform,
             rest_budget: &mut rest_budget,
         };
         let origin = (!batch && !items.is_empty()).then_some(index as u32);

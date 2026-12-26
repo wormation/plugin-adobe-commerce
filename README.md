@@ -61,14 +61,14 @@ Older hosts treat the events as trace logs. Worker Prometheus metrics include
 | REST | Custom request (any method/path, query parameters, JSON body, optional filters/sort) |
 | Connection | Test (`GET V1/store/storeViews`) |
 | Modules | List |
-| Websites, store groups, store views | List, get, exact code lookup, search, hierarchy, default group/view, active views, assigned groups/views, root category. Updates and deletes require additional shop routes. |
+| Websites, store groups, store views | List, get, exact code lookup, search, hierarchy, default group/view, active views, assigned groups/views, root category |
 | Store configs and directory | List, get config by view ID, resolve store context, locales and time zones in use, countries, regions, currency rates |
 | Customers | List, search by email, get, create, update, delete, resend confirmation email |
 | Customer groups | List, get |
 | Orders | List, latest, search, get, create/save entity, save address, email, get/set status, status history, comments, cancel, hold, unhold, offline refund, list/get items |
 | Order reference data | Core states and observed state/status pairs |
-| Invoices | List, get, create for order, save, capture, void, refund, email, list/add comments |
-| Credit memos | List, get, save, cancel, refund entity, email, list/add comments |
+| Invoices | List, get, create for order, save, capture, refund, email, list/add comments |
+| Credit memos | List, get, save, refund entity, email, list/add comments |
 | Payment transactions | List, get |
 | Categories | Tree, list, get, create, update, move, delete, list/assign/reposition/remove products, list/get attributes and list options |
 | Products | List, get by SKU, list media; product types, attributes (list/get), attribute types, link types |
@@ -233,7 +233,7 @@ fields, including the address entity ID when updating an existing record.
 For invoice creation and order/invoice refunds, **blank items means all eligible
 items**. Supply a non-empty `items` array for partial operations. `arguments`
 accepts the endpoint's JSON creation arguments. `capture` defaults to false.
-`invoice.capture`, `invoice.void`, `creditMemo.cancel` and refunds require
+`invoice.capture` and refunds require
 `confirm: true`. `order.refund` is offline. `invoice.refund` and
 `creditMemo.refund` default to offline; set `online: true` only for supported
 payment methods. The latter takes the credit memo entity in `data`.
@@ -257,6 +257,14 @@ Adobe Commerce on-premises and Cloud PaaS (`<url>/rest[/<store>]/V1/…`):
 | **Store code** | Optional store scope such as `default` or `all`. |
 
 **Test connection** runs `GET /rest/V1/store/storeViews`.
+
+For **Purchase order carts** on Adobe Commerce B2B, use a separate access-token
+connection with a short-lived customer token for the buyer. These routes use
+Magento's `self` permission. Enter the purchase order's **quote ID** as the cart
+ID and the buyer's saved customer address ID for shipping estimates. Verify
+access with `purchaseOrderCart.totals`; the store-views connection test can
+return 401 for a buyer. The plugin sends bearer tokens. A successful signed
+OAuth 1.0a request alone does not establish standalone bearer access.
 
 **Adobe Commerce as a Cloud Service (OAuth)** – SaaS (`<url>/<tenant>/V1/…`):
 
@@ -305,15 +313,49 @@ depends on the data. Use smaller batches if a run reports `all fuel consumed`.
 |---|---|
 | Connection refused or domain blocked | Check the HTTPS origin, certificate chain, network rules and approved connection type. Use the final URL without a redirect. |
 | HTTP 401 or 403 | Check the integration's resource permissions and token validity. A store-views test alone cannot establish access to orders or products. For SaaS, check the instance ID, IMS host approval and Developer Console roles. Try an allowed read. |
-| No match, ambiguous order or HTTP 404 | Check store scope, case-sensitive SKU and ID mode. Preserve leading zeros on increment IDs. Compare the route with the shop's REST schema: B2B, imports, store mutations, webhooks and events need specific modules or editions. |
+| No match, ambiguous order or HTTP 404 | Check store scope, case-sensitive SKU and ID mode. Preserve leading zeros on increment IDs. Compare the route with the shop's REST schema: B2B, imports, webhooks and events need specific modules or editions. |
 | HTTP 429 or 503 | Respect the service's retry interval or wait for recovery. Reduce parallel reads. Check order, shipment or payment state before any manual retry of a write. |
 | Large response, request limit or timeout | Request fewer fields; keep `items` and `total_count` for searches. Lower **Page size** for a large page. Lower **Maximum items** or process individual pages in separate runs for a large result. |
-| Import exceeds 2 MiB | Split rows before the node. JSON includes wrappers and escaping; CSV expands to four bytes per three input bytes plus padding and the JSON envelope. JSON input items form one request. |
+| Import exceeds 2 MiB | Split rows before the node. JSON includes wrappers and escaping. PaaS encodes CSV as base64, adding roughly a third plus the JSON envelope. SaaS converts CSV to JSON, repeating the headers for each record. |
 | Invoice refund returns HTTP 400 mentioning `isValidDecimalRefundQty` | On Mage-OS 4.2.0 the invoice REST endpoint can reject a quantity even for a full offline refund. Check the order, invoice, credit memos and payment records before taking further action. Escalate the validation error to the shop administrator. |
-| Credit memo cancellation is rejected | Mage-OS 4.2.0 exposes this route but its service always refuses cancellation. Check what the installed service supports before planning a reversal. |
 | Shipment fails without a comment on v3.0.0 | Check for an existing shipment first. Upgrade the draft or provide a comment. A blank comment is omitted starting in v3.1.0. |
 
 ## Install
+
+**Upgrading from v3.1.0 to v4.0.0 (breaking):** Keep v3 enabled for pinned
+flows and queued runs. Before upgrading a draft, remove or redesign steps that
+use these eight operations. Both the API node and the resource nodes reject
+them before making any HTTP request.
+
+- `invoice.void`: On Mage-OS 4.2.0, the payment method received the void
+  and REST returned `true`, but the invoice and authorization remained open.
+  Pause affected v3 flows and reconcile the provider, invoice and transactions
+  before taking further action. Retrying could repeat the financial operation.
+- `website.update`, `website.delete`, `storeGroup.update`, `storeGroup.delete`,
+  `storeView.update`, `storeView.delete`: standard Commerce REST exposes
+  read-only store collections. Use Commerce Admin to change the hierarchy.
+  All store reads remain available.
+- `creditMemo.cancel`: Mage-OS 4.2.0 and Adobe Commerce 2.4.8-p5 reject
+  cancellation even for pending memos. Changing the state with
+  `creditMemo.save` does not reverse a refund.
+
+Activate v4 separately, check the selected connection and lookup grants, and
+compare a read before publishing. Empty projected searches now yield zero
+split items. Single-page raw output still preserves `items: null`.
+
+- Check any saved Adobe I/O provider IDs against `provider_id` before deletion.
+  The picker now stores that ID. Reads also accept a legacy `id`. Unsubscribe
+  refuses a hook name shared by multiple batches.
+- Review company credit operations against [Adobe's transaction types](https://developer.adobe.com/commerce/webapi/rest/b2b/credit-manage).
+  Stored values are unchanged. Labels now identify 2 as Update, 4 as Reimburse,
+  5 as Refund and 6 as Revert. Verify the balance and history before any retry.
+- Review failed CSV runs before enabling a draft. [SaaS supports JSON imports only](https://developer.adobe.com/commerce/webapi/rest/modules/import).
+  **Import: CSV** now sends one JSON import on SaaS. Use UTF-8, a unique
+  nonempty header per column (up to 4096), one ASCII delimiter, and equal
+  widths. Double quotes protect delimiters and line breaks; escape a quote
+  with `""`. Cells remain strings. Leave the multi-value separator and empty
+  marker at their defaults and the server image directory blank. PaaS still
+  sends the original CSV to `V1/import/csv`. Neither path retries a failed write.
 
 **Upgrading from v3.0.0 to v3.1.0:** Upgrade the packer, server, workers and
 editor to Wormation 0.67.0+ first. Keep the old version enabled for pinned
@@ -430,6 +472,13 @@ Custom endpoint with the previous scalar mapping:
 {"resource": "rest", "operation": "rest.request", "method": "PUT", "path": "V1/products/{sku}", "data": "{\"product\": {\"price\": \"{price}\"}}", "restOutputMode":"split"}
 ```
 
+## Invoice payment fixture
+
+[Wormation_TestHelper](fixtures/magento/README.md) provides a local test
+payment method and repeatable checks for `invoice.capture`
+on the disposable Mage-OS bench. It uses no gateway account or real funds.
+The Magento module stays in this checkout and is excluded from the plugin bundle.
+
 ## Shared credentials and order-sync fixture
 
 For legacy shared-account tests only, build the provider, a provider-based
@@ -490,7 +539,7 @@ E2E_PROVIDER_BUNDLES="$PWD/../_plugins/plugin-adobe-commerce/target/shared" just
 Prerequisites: Rust 1.99 with `rustup target add wasm32-unknown-unknown`,
 `cargo install wasm-tools --version 1.264.0 --locked`, Python 3.11+, and
 `wormation-server` on `PATH` (or `WORMATION_SERVER=/abs/path/to/wormation-server`).
-Both guests use [Wormation Plugin SDK 0.7.0](https://crates.io/crates/wormation-plugin-sdk/0.7.0).
+Both guests use [Wormation Plugin SDK 0.8.0](https://crates.io/crates/wormation-plugin-sdk/0.8.0).
 Commerce uses `guest-v3` and `forms` with WIT `wormation:node@0.3.0`.
 The independent order-sync fixture stays on `guest` and `wormation:node@0.2.0`.
 The native schema test validates the full operation catalogue before packing.

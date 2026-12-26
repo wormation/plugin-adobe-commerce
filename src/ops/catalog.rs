@@ -123,8 +123,6 @@ pub const OPERATIONS: &[Operation] = &[
         "Websites: Search by code or name",
         &["query", "outputMode"]
     ),
-    op!("website.update", "Websites: Update", &["id", "data"]),
-    op!("website.delete", "Websites: Delete", &["id"]),
     op!("storeGroup.list", "Store groups: List", LIST),
     op!("storeGroup.get", "Store groups: Get", &["id"]),
     op!(
@@ -132,8 +130,6 @@ pub const OPERATIONS: &[Operation] = &[
         "Store groups: Search by code or name",
         &["query", "outputMode"]
     ),
-    op!("storeGroup.update", "Store groups: Update", &["id", "data"]),
-    op!("storeGroup.delete", "Store groups: Delete", &["id"]),
     op!("storeView.list", "Store views: List", LIST),
     op!("storeView.get", "Store views: Get", &["id"]),
     op!(
@@ -141,8 +137,6 @@ pub const OPERATIONS: &[Operation] = &[
         "Store views: Search by code or name",
         &["query", "outputMode"]
     ),
-    op!("storeView.update", "Store views: Update", &["id", "data"]),
-    op!("storeView.delete", "Store views: Delete", &["id"]),
     op!("storeConfig.list", "List configurations", SIMPLE_LIST),
     op!(
         "store.hierarchy",
@@ -368,7 +362,6 @@ pub const OPERATIONS: &[Operation] = &[
         "Invoices: Capture payment",
         &["id", "confirm"]
     ),
-    op!("invoice.void", "Invoices: Void", &["id", "confirm"]),
     op!("invoice.sendEmail", "Invoices: Send email", &["id"]),
     op!(
         "invoice.comments",
@@ -396,11 +389,6 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     op!("creditMemo.get", "Credit memos: Get", &["id"]),
     op!("creditMemo.save", "Credit memos: Save entity", &["data"]),
-    op!(
-        "creditMemo.cancel",
-        "Credit memos: Cancel",
-        &["id", "confirm"]
-    ),
     op!(
         "creditMemo.refund",
         "Credit memos: Refund entity",

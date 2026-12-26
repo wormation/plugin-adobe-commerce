@@ -220,8 +220,6 @@ impl<T: Transport> Runner<'_, '_, T> {
                     "invoice.capture" => {
                         self.client.post(&format!("{path}/capture"), &json!({}))?
                     }
-                    "invoice.void" => self.client.post(&format!("{path}/void"), &json!({}))?,
-                    "creditMemo.cancel" => self.client.put(&path, &json!({}))?,
                     _ => return Err(Error::Config(format!("Unsupported operation {op}"))),
                 };
                 return Ok(action(key, &id, response));

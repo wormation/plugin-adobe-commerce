@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <payment>
+            <wormation_test>
+                <active>0</active>
+                <model>Wormation\TestHelper\Model\Payment</model>
+                <title>Wormation test payment (no funds)</title>
+                <payment_action>authorize</payment_action>
+                <order_status>processing</order_status>
+            </wormation_test>
+        </payment>
+    </default>
+</config>
