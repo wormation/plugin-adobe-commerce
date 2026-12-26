@@ -6,7 +6,8 @@ mkdir -p target/shared
 out=$(mktemp -d target/shared/.pack.XXXXXX)
 trap 'rm -rf "$out"' EXIT
 # Build the guests separately to avoid unifying their SDK protocol features.
-cargo build --locked --target wasm32-unknown-unknown --target-dir target --release --lib -p adobe-commerce
+# Shared providers do not support declared lookups. Keep the legacy kind only.
+cargo build --locked --target wasm32-unknown-unknown --target-dir target --release --lib -p adobe-commerce --features shared-provider-fixture
 cargo build --locked --target wasm32-unknown-unknown --target-dir target --release --lib -p order-sync
 wasm-tools component new target/wasm32-unknown-unknown/release/guest.wasm -o "$out/commerce.wasm"
 wasm-tools component new target/wasm32-unknown-unknown/release/order_sync.wasm -o "$out/order-sync.wasm"

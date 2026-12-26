@@ -8,7 +8,7 @@ use crate::ops::{DEFAULT_OPERATION, DEFAULT_RESOURCE, OPERATIONS, Operation};
 
 pub const KIND: &str = "adobecommerce.api";
 
-const RESOURCES: &[(&str, &str)] = &[
+pub const RESOURCES: &[(&str, &str)] = &[
     ("product", "Products"),
     ("attribute", "Product attributes"),
     ("category", "Categories"),
@@ -384,9 +384,193 @@ pub fn config_schema() -> Value {
     schema
 }
 
+#[path = "pickers.rs"]
+mod pickers;
+
+pub fn resource_schema(resource: &str) -> Value {
+    let mut form = config_schema();
+    let fields = form["fields"].as_array_mut().unwrap();
+    let scope = fields.remove(fields.len() - 2);
+    fields.insert(2, scope);
+    fields[0]["default"] = json!(resource);
+    fields[0]["options"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|o| o["value"] == resource);
+    let options = fields[1]["options"].as_array_mut().unwrap();
+    options.retain(|o| o["parents"][0] == resource);
+    let ids: Vec<_> = options.iter().map(|o| o["value"].clone()).collect();
+    fields[1]["default"] = ids[0].clone();
+    fields.retain_mut(|f| {
+        if let Some(ops) = f
+            .get_mut("showIf")
+            .and_then(|v| v.get_mut("operation"))
+            .and_then(Value::as_array_mut)
+        {
+            ops.retain(|op| ids.contains(op));
+            !ops.is_empty()
+        } else {
+            true
+        }
+    });
+    for f in fields {
+        let help = match f["name"].as_str().unwrap() {
+            "idType" => {
+                "Entity ID is the internal number. Increment ID is the document number, including leading zeroes. Choose the mode before looking up an ID."
+            }
+            "id" if resource == "shipment" => {
+                "For creation select the order. Otherwise use the document ID. Delete tracking number requires the track ID."
+            }
+            "id" if resource == "invoice" => {
+                "Select an order to create an invoice. For other actions select the invoice."
+            }
+            "id" if resource == "company" => {
+                "Choose a company for credit reads and history. For balance changes enter the credit profile ID. Role lookups return role IDs."
+            }
+            "id" if resource == "purchaseOrderCart" => {
+                "Enter the purchase order cart ID supplied by the B2B checkout."
+            }
+            "addressId" => "Use a saved customer address ID for the shipping estimate.",
+            "code" if resource == "directory" => {
+                "Choose a country or enter its two-letter code, such as DE."
+            }
+            "code" => {
+                "Use the code of the selected website, store group or view. Its numeric ID is a separate value."
+            }
+            "layout" => {
+                "Nested returns one hierarchy. Other options emit one item per website, store group or view."
+            }
+            "position" => "Sort position of the product within this category. The default is 0.",
+            "storeId" => {
+                "Filter orders by numeric store view ID. Store scope above controls the REST URL."
+            }
+            "redirectUrl" => {
+                "Optional destination after the customer confirms the account. Use a URL on the shop."
+            }
+            "queryParams" => {
+                "Add one name and value per parameter. Use plain names including any brackets. The node encodes them."
+            }
+            "includeConfig" => {
+                "Include store configuration such as locale, currency and base URLs for each view."
+            }
+            "amount" => {
+                "Enter a positive amount. The selected operation determines whether the balance increases or decreases."
+            }
+            "salesChannelType" => {
+                "Use website for standard Magento inventory. Other channel types require shop support."
+            }
+            "emptyValueConstant" => {
+                "Use this exact marker in the CSV to clear an existing attribute value."
+            }
+            "imagesFileDir" => {
+                "Use an import directory readable by the shop server. Local files are not uploaded."
+            }
+            "restOutputMode" => {
+                "Direct splits only top-level arrays. Split also expands items. Raw keeps the entire response together."
+            }
+            "outputMode" => {
+                "Use one item per result for downstream steps. Whole response preserves the wrapper and metadata."
+            }
+            "id" => {
+                "Use the selected operation’s ID. Type {entity_id} to read that field from each input row."
+            }
+            "sku" => {
+                "Choose a product by name or enter its exact SKU. Use {sku} for the current input row."
+            }
+            "since" => {
+                "Include records updated at or after this timestamp, in the shop API’s time zone."
+            }
+            "afterId" => {
+                "Choose a sibling under the new parent. Enter 0 to move to the first position."
+            }
+            "depth" => "Number of category levels to load. Leave blank for the shop default.",
+            "state" => {
+                "The order lifecycle state, such as processing. A state can have multiple status codes."
+            }
+            "status" => "Use the shop’s status code, for example pending.",
+            "orderId" => {
+                "Filter by internal order entity ID, even when the displayed order number starts with zeros."
+            }
+            "shipItems" | "items" => {
+                "For a partial action supply an array such as [{\"order_item_id\":1,\"qty\":1}]. Blank selects every eligible item."
+            }
+            "arguments" => {
+                "Optional JSON object for the endpoint’s creation arguments, without an arguments wrapper."
+            }
+            "tracks" => {
+                "Use a JSON array with carrier_code, title and track_number for each shipment track."
+            }
+            "online" | "capture" | "confirm" => {
+                "This action can move money. Check the document and payment status before running or retrying."
+            }
+            "path" => {
+                "Start with V1/. Omit the origin and store prefix. Define query parameters separately."
+            }
+            "scopeCode" => {
+                "PaaS: blank inherits the connection; / removes scope; all selects all views. Leave blank for SaaS."
+            }
+            "salesChannelCode" => {
+                "The picker lists website codes. For a custom channel enter its code directly."
+            }
+            "sort" => {
+                "Comma-separated fields, for example created_at:DESC,entity_id:ASC. End with a unique key for stable paging."
+            }
+            "page" => "Pages start at 1. Return all pages always starts at page 1.",
+            "pageSize" => {
+                "Rows per request. Keep each response under 2 MiB. The worker allows 16 requests per run."
+            }
+            "returnAll" => "Fetch pages up to Maximum items. Keep total_count in Response fields.",
+            "limit" => "Total rows to return across pages, subject to the worker request limit.",
+            "data" if resource == "import" => {
+                "Supply an array of row objects. All rows are sent together in one request."
+            }
+            "data" if resource == "rest" => {
+                "JSON request body sent directly. Use {field} for each input row."
+            }
+            "behavior" => {
+                "Replace and Delete can remove existing shop data. Test a small file on a disposable shop first."
+            }
+            "validationStrategy" => {
+                "Stop on error halts validation. Skip error entries lets valid rows continue within the error allowance."
+            }
+            "multiValueSeparator" => {
+                "Separates multiple values inside one CSV cell, for example several attribute options."
+            }
+            "creditOperationType" => {
+                "Leave blank for the default credit allocation or purchase. Choose another type only for a matching ledger entry."
+            }
+            _ => continue,
+        };
+        f["description"] = json!(help);
+    }
+    form["lookups"] = pickers::routes(resource);
+    form
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resource_nodes_partition_the_catalog() {
+        let mut seen = std::collections::BTreeSet::new();
+        for &(key, _) in RESOURCES {
+            let form = resource_schema(key);
+            let routes = form["lookups"].as_object().unwrap();
+            println!(
+                "{key}: {} bytes, {} routes",
+                form.to_string().len(),
+                routes.len()
+            );
+            assert!(routes.len() <= 16 && form.to_string().len() <= 32768);
+            for op in form["fields"][1]["options"].as_array().unwrap() {
+                let id = op["value"].as_str().unwrap();
+                assert!(seen.insert(id.to_owned()));
+                assert_eq!(crate::ops::find_operation(id).unwrap().resource(), key);
+            }
+        }
+        assert_eq!(seen.len(), OPERATIONS.len());
+    }
 
     #[test]
     fn operations_are_filtered_by_resource() {

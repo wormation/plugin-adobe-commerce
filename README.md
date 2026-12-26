@@ -5,12 +5,31 @@ A [Wormation](https://docs.wormation.com/) WebAssembly node for the REST API of
 PaaS and Adobe Commerce as a Cloud Service / SaaS).
 
 It extends the REST features of
-[mage-remote-run](https://github.com/muench-dev/mage-remote-run), exposed as one workflow node
-(`adobecommerce.api`, shown as **Adobe Commerce**). Choose a **Resource**, then
-choose an **Operation** for that resource.
+[mage-remote-run](https://github.com/muench-dev/mage-remote-run). Add a node for
+one of 24 resources, such as **Adobe Commerce: Products** or **Adobe Commerce:
+Orders**. Choose an **Operation**. The original `adobecommerce.api` node
+remains available as **All operations (legacy)** for existing configurations.
 
-The package includes the node and both connection types. Version 3 requires
-Wormation **0.53.0+** with plugin protocol **0.3.0** active.
+The package includes both connection types. Version 3.1 requires Wormation
+**0.67.0+** on the server and all workers with plugin protocol **0.3.0** active.
+
+### Choose values from the shop
+
+Save the flow and select a connection. Under **Products → Get by SKU**, click
+**Look up SKU**. Search the current page by name or SKU, or choose **Next page**
+for another 25 products. The node saves the SKU. For orders, invoices, shipments
+and credit memos choose the identifier mode first. **Increment ID** preserves
+leading zeroes. Creating a shipment or invoice selects an order.
+
+For PaaS, use the shop base URL without `/rest`. Blank scope inherits the
+connection, `/` removes scope, and `all` selects all views. SaaS uses the
+instance URL and requires blank scope. Recheck IDs after changing settings.
+Use manual values or mappings for unsupported sources (including address,
+tracking and credit profile IDs), or when a service lacks the route.
+If **Look up** fails, check the exact field GET under **Manage capabilities**,
+the connection permissions and the store. Only approve the routes needed.
+Manual input works with lookup grants disabled. The legacy node keeps its
+original manual fields.
 
 Adobe, Adobe Commerce and Magento are trademarks of Adobe. This plugin is not
 affiliated with or endorsed by Adobe; it uses its own icon, not Adobe's logos.
@@ -296,10 +315,12 @@ depends on the data. Use smaller batches if a run reports `all fuel consumed`.
 
 ## Install
 
-**Upgrading from v3.0.0 to v3.1.0:** Keep the old version enabled for pinned
+**Upgrading from v3.0.0 to v3.1.0:** Upgrade the packer, server, workers and
+editor to Wormation 0.67.0+ first. Keep the old version enabled for pinned
 flows. Review and activate the new package, select the compatible connection
 in a draft and compare a read before publishing. The node uses the same
-connection types, permissions, operation IDs and output modes. Shipment
+connection types, operation IDs and output modes. Review the additional
+optional lookup grants for each resource node. Shipment
 creation omits blank comments. Requests over 2 MiB fail before sending.
 Restore the old revision to roll back. Never replay a payment or shipment
 just to test an upgrade.
@@ -469,11 +490,11 @@ E2E_PROVIDER_BUNDLES="$PWD/../_plugins/plugin-adobe-commerce/target/shared" just
 Prerequisites: Rust 1.99 with `rustup target add wasm32-unknown-unknown`,
 `cargo install wasm-tools --version 1.264.0 --locked`, Python 3.11+, and
 `wormation-server` on `PATH` (or `WORMATION_SERVER=/abs/path/to/wormation-server`).
-Both guests use [Wormation Plugin SDK 0.6.0](https://crates.io/crates/wormation-plugin-sdk/0.6.0).
+Both guests use [Wormation Plugin SDK 0.7.0](https://crates.io/crates/wormation-plugin-sdk/0.7.0).
 Commerce uses `guest-v3` and `forms` with WIT `wormation:node@0.3.0`.
 The independent order-sync fixture stays on `guest` and `wormation:node@0.2.0`.
 The native schema test validates the full operation catalogue before packing.
-Use `wormation-server` v0.53.0 or later for packaging and checks.
+Use `wormation-server` v0.67.0 or later for packaging and checks.
 Before tagging, update the node type in `smoke.json` with the release version
 and SHA-256 of `plugin.wasm` built with the CI toolchain. The tag check verifies
 the pin. A different component build requires its own pin for a local import.
@@ -504,7 +525,10 @@ python3 check.py                 # forms, config errors, placeholders, denied HT
 |---|---|
 | `src/lib.rs` | Wormation guest exports and the host HTTP transport |
 | `src/schema.rs` | Editor form, derived from the operation catalog |
-| `src/ops.rs` | Operation catalog and implementations |
+| `build.rs` | Pre-rendered descriptors and matching execution requirements |
+| `src/pickers.rs` | Lookup routes, projections and ID modes |
+| `src/ops/catalog.rs` | Operation IDs, resources and parameters |
+| `src/ops.rs` | Dispatch and operation implementations |
 | `src/ops/` | Category, sales and store handlers |
 | `src/client.rs` | REST client, URL building, Magento error messages |
 | `src/search.rs` | `searchCriteria` filters, sorting, paging, local filtering |

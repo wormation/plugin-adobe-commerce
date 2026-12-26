@@ -1,6 +1,6 @@
 id = "adobe-commerce"
 version = "3.1.0"
-kinds = ["adobecommerce.api"]
+kinds = ["adobecommerce.api", "adobecommerce.product", "adobecommerce.attribute", "adobecommerce.category", "adobecommerce.inventory", "adobecommerce.customer", "adobecommerce.cart", "adobecommerce.order", "adobecommerce.invoice", "adobecommerce.creditmemo", "adobecommerce.shipment", "adobecommerce.transaction", "adobecommerce.company", "adobecommerce.purchaseordercart", "adobecommerce.website", "adobecommerce.store", "adobecommerce.storegroup", "adobecommerce.storeview", "adobecommerce.directory", "adobecommerce.taxclass", "adobecommerce.import", "adobecommerce.webhook", "adobecommerce.event", "adobecommerce.connection", "adobecommerce.rest"]
 hosts = ["ims-na1.adobelogin.com"]
 hosts_from_credentials = true
 icon = "plugin:commerce"
@@ -9,6 +9,102 @@ protocol = "0.3.0"
 [execution."adobecommerce.api"]
 automatic_retry = false
 requires = ["http", "dependent-choices"]
+
+[execution."adobecommerce.product"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_scopeCode_store_storeViews", "choices:paas_sku_products", "choices:saas_sku_products"]
+
+[execution."adobecommerce.attribute"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_attributeCode_products_attributes", "choices:saas_attributeCode_products_attributes", "choices:paas_id_eav_attribute_sets_list", "choices:saas_id_eav_attribute_sets_list", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.category"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_afterId_categories_list", "choices:saas_afterId_categories_list", "choices:paas_attributeCode_categories_attributes", "choices:saas_attributeCode_categories_attributes", "choices:paas_id_categories_list", "choices:saas_id_categories_list", "choices:paas_parentId_categories_list", "choices:saas_parentId_categories_list", "choices:paas_rootCategoryId_categories_list", "choices:saas_rootCategoryId_categories_list", "choices:paas_scopeCode_store_storeViews", "choices:paas_sku_products", "choices:saas_sku_products"]
+
+[execution."adobecommerce.inventory"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_id_inventory_stocks", "choices:saas_id_inventory_stocks", "choices:paas_salesChannelCode_store_websites", "choices:saas_salesChannelCode_store_websites", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.customer"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_id_customerGroups_search", "choices:saas_id_customerGroups_search", "choices:paas_id_customers_search", "choices:saas_id_customers_search", "choices:paas_scopeCode_store_storeViews", "choices:paas_websiteId_store_websites", "choices:saas_websiteId_store_websites"]
+
+[execution."adobecommerce.cart"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_id_carts_search", "choices:saas_id_carts_search", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.order"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_id_orders_number", "choices:paas_id_orders", "choices:saas_id_orders_number", "choices:saas_id_orders", "choices:paas_id_orders_items", "choices:saas_id_orders_items", "choices:paas_orderId_orders", "choices:saas_orderId_orders", "choices:paas_scopeCode_store_storeViews", "choices:paas_storeId_store_storeViews", "choices:saas_storeId_store_storeViews"]
+
+[execution."adobecommerce.invoice"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_id_invoices_number", "choices:paas_id_invoices", "choices:saas_id_invoices_number", "choices:saas_id_invoices", "choices:paas_id_orders_number", "choices:paas_id_orders", "choices:saas_id_orders_number", "choices:saas_id_orders", "choices:paas_orderId_orders", "choices:saas_orderId_orders", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.creditmemo"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_id_creditmemos_number", "choices:paas_id_creditmemos", "choices:saas_id_creditmemos_number", "choices:saas_id_creditmemos", "choices:paas_orderId_orders", "choices:saas_orderId_orders", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.shipment"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_id_orders_number", "choices:paas_id_orders", "choices:saas_id_orders_number", "choices:saas_id_orders", "choices:paas_id_shipments_number", "choices:paas_id_shipments", "choices:saas_id_shipments_number", "choices:saas_id_shipments", "choices:paas_orderId_orders", "choices:saas_orderId_orders", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.transaction"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_id_transactions", "choices:saas_id_transactions", "choices:paas_orderId_orders", "choices:saas_orderId_orders", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.company"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_id_company", "choices:saas_id_company", "choices:paas_id_company_role", "choices:saas_id_company_role", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.purchaseordercart"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.website"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_code_store_websites", "choices:saas_code_store_websites", "choices:paas_id_store_websites", "choices:saas_id_store_websites", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.store"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_code_store_storeViews", "choices:saas_code_store_storeViews", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.storegroup"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_code_store_storeGroups", "choices:saas_code_store_storeGroups", "choices:paas_id_store_storeGroups", "choices:saas_id_store_storeGroups", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.storeview"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_code_store_storeViews", "choices:saas_code_store_storeViews", "choices:paas_id_store_storeViews", "choices:saas_id_store_storeViews", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.directory"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_code_directory_countries", "choices:saas_code_directory_countries", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.taxclass"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_id_taxClasses_search", "choices:saas_id_taxClasses_search", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.import"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.webhook"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_hookName_webhooks_list", "choices:saas_hookName_webhooks_list", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.event"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_id_eventing_eventProvider", "choices:saas_id_eventing_eventProvider", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.connection"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_scopeCode_store_storeViews"]
+
+[execution."adobecommerce.rest"]
+automatic_retry = false
+requires = ["http", "dependent-choices", "choices:paas_scopeCode_store_storeViews"]
 
 [[credential_types]]
 id = "paas"
@@ -35,12 +131,12 @@ auth = { kind = "oauth2_client_credentials", client_id = "client_id", client_sec
 
 [[credential_bindings]]
 type = "paas"
-kinds = ["adobecommerce.api"]
+kinds = ["adobecommerce.api", "adobecommerce.product", "adobecommerce.attribute", "adobecommerce.category", "adobecommerce.inventory", "adobecommerce.customer", "adobecommerce.cart", "adobecommerce.order", "adobecommerce.invoice", "adobecommerce.creditmemo", "adobecommerce.shipment", "adobecommerce.transaction", "adobecommerce.company", "adobecommerce.purchaseordercart", "adobecommerce.website", "adobecommerce.store", "adobecommerce.storegroup", "adobecommerce.storeview", "adobecommerce.directory", "adobecommerce.taxclass", "adobecommerce.import", "adobecommerce.webhook", "adobecommerce.event", "adobecommerce.connection", "adobecommerce.rest"]
 required = true
 
 [[credential_bindings]]
 type = "saas"
-kinds = ["adobecommerce.api"]
+kinds = ["adobecommerce.api", "adobecommerce.product", "adobecommerce.attribute", "adobecommerce.category", "adobecommerce.inventory", "adobecommerce.customer", "adobecommerce.cart", "adobecommerce.order", "adobecommerce.invoice", "adobecommerce.creditmemo", "adobecommerce.shipment", "adobecommerce.transaction", "adobecommerce.company", "adobecommerce.purchaseordercart", "adobecommerce.website", "adobecommerce.store", "adobecommerce.storegroup", "adobecommerce.storeview", "adobecommerce.directory", "adobecommerce.taxclass", "adobecommerce.import", "adobecommerce.webhook", "adobecommerce.event", "adobecommerce.connection", "adobecommerce.rest"]
 required = true
 
 [icons]

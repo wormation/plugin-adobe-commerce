@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import tomllib
@@ -36,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert start["type"] == "trigger.start" and summary["type"] == "core.set"
     assert all("credential" not in json.loads(node["configJson"]) for node in example["nodes"])
     assert json.loads(products["configJson"])["operation"] == "product.list"
-    prefix = f"tenantpkg.{manifest['id']}.adobecommerce.api@{manifest['version']}:"
+    prefix = f"tenantpkg.{manifest['id']}.adobecommerce.product@{manifest['version']}:"
     assert products["type"].startswith(prefix), "Update the smoke.json version"
     if os.getenv("GITHUB_REF_TYPE") == "tag":
         assert products["type"] == prefix + hashlib.sha256(component.read_bytes()).hexdigest(), (
@@ -47,8 +48,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert set(policy["requires"]) == {"http", "dependent-choices"}
     assert not manifest.get("requires_provider") and not manifest.get("credential_provider")
     assert manifest["hosts_from_credentials"] and manifest["hosts"] == ["ims-na1.adobelogin.com"]
+    assert len(manifest["kinds"]) == 25
+    grants = [(kind, name) for kind, settings in manifest["execution"].items()
+              for name in settings["requires"] if name.startswith("choices:")]
+    assert len(grants) == len(set(grants)) == 120
+    assert all(not settings["automatic_retry"] for settings in manifest["execution"].values())
+    assert ("adobecommerce.product", "choices:paas_sku_products") in grants
+    assert ("adobecommerce.product", "choices:saas_sku_products") in grants
+    shutil.copytree("icons", tmp_path / "icons")
+    invalid = tmp_path / "missing-grant.toml"
+    invalid.write_text(Path("manifest.toml").read_text().replace(', "choices:paas_sku_products"', '', 1))
+    rejected = subprocess.run([*cli, "pack", "--manifest", invalid, "--component", component,
+                               "--output", tmp_path / "invalid.wormation-plugin"], capture_output=True, text=True)
+    assert rejected.returncode and "execution policies" in rejected.stderr, rejected.stderr
+    assert sorted(source["kinds"]) == manifest["kinds"]
     assert manifest["credential_bindings"] == [
-        {"type": name, "kinds": ["adobecommerce.api"], "required": True}
+        {"type": name, "kinds": source["kinds"], "required": True}
         for name in ("paas", "saas")
     ]
     assert manifest["credential_types"] == source["credential_types"]
@@ -72,7 +87,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shop = {"origin": "https://shop.example.com", "fields": {"platform": "paas"}}
     base = {"credential": shop}
     states = write_json("states.json", {**base, "resource": "order", "operation": "orderState.list"})
-    output = subprocess.check_output([*cli, "test", bundle, "--items", "items.json", "--config", states])
+    output = subprocess.check_output([*cli, "test", bundle, "--kind", "adobecommerce.order", "--items", "items.json", "--config", states])
     expected = ["new", "pending_payment", "processing", "complete", "closed", "canceled", "holded", "payment_review"]
     assert json.loads(output) == {"main": [{"state": state} for state in expected] * 2}
     cases = [
@@ -107,7 +122,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def run(case):
         artifact, items_file, config_file, expected = case
         proc = subprocess.run(
-            [*cli, "test", artifact, "--items", items_file, "--config", config_file],
+            [*cli, "test", artifact, "--kind", "adobecommerce.api", "--items", items_file, "--config", config_file],
             capture_output=True,
             text=True,
         )

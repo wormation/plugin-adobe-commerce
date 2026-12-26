@@ -9,9 +9,16 @@ license = "MIT"
 name = "guest"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+shared-provider-fixture = []
+
 [dependencies]
 serde_json.workspace = true
 wormation-plugin-sdk = { workspace = true, features = ["guest-v3", "forms"] }
+
+[build-dependencies]
+serde_json.workspace = true
+wormation-plugin-sdk = { workspace = true, features = ["forms"] }
 
 [profile.release]
 opt-level = "s"
@@ -24,4 +31,4 @@ members = ["fixtures/order-sync"]
 
 [workspace.dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
-wormation-plugin-sdk = "=0.6.0"
+wormation-plugin-sdk = { version = "=0.7.0" }
