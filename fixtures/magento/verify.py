@@ -90,7 +90,7 @@ def main():
     assert kind.endswith(f"@{plugin['version']}:{plugin['digest']}")
     report = dict(sha256=hashlib.sha256(bundle).hexdigest(), kind=kind, operations={},
                   wormation=bench.env()["WORMATION_VERSION"],
-                  service=bench.compose("exec", "-T", "commerce", "php", "bin/magento", "--version"),
+                  service=bench.compose("exec", "-T", "-u", "www-data", "commerce", "php", "bin/magento", "--version"),
                   paymentMethod="Wormation_TestHelper")
     path = bench.STATE / f"payments-{plugin['version']}.json"
     print(kind, path)
