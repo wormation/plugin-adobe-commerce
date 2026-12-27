@@ -31,8 +31,8 @@ the connection permissions and the store. Only approve the routes needed.
 Manual input works with lookup grants disabled. The legacy node keeps its
 original manual fields.
 
-Adobe, Adobe Commerce and Magento are trademarks of Adobe. This plugin is not
-affiliated with or endorsed by Adobe; it uses its own icon, not Adobe's logos.
+Adobe, the Adobe logo, Adobe Commerce and Magento are trademarks of Adobe.
+This plugin is not affiliated with or endorsed by Adobe.
 
 ## OpenTelemetry
 
