@@ -81,6 +81,7 @@ pub fn routes(resource: &str) -> Value {
     }
     let mut routes = json!({});
     for ((field, (path, label, id, paged)), ops) in groups {
+        // Both shop connection types share one route and one approval.
         for connection in ["paas", "saas"] {
             let shop = connection == "paas";
             let scope = field == "scopeCode";
@@ -92,7 +93,7 @@ pub fn routes(resource: &str) -> Value {
                 (true, true) => "/rest/V1",
                 _ => "/V1",
             };
-            let mut d = json!({"target":field, "connection":connection, "when":{"operation":ops},
+            let mut d = json!({"target":field, "connection":if shop {json!(["paas", "oauth1"])} else {json!("saas")}, "when":{"operation":ops},
                 "path":format!("{root}/{path}"),"items":if paged {"/items"} else {""},
                 "label":[format!("/{label}")],"value":format!("/{id}")});
             if label != id {

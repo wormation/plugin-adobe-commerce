@@ -31,4 +31,4 @@ members = ["fixtures/order-sync"]
 
 [workspace.dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
-wormation-plugin-sdk = { version = "=0.8.0" }
+wormation-plugin-sdk = { version = "=0.13.0" }

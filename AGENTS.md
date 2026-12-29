@@ -9,7 +9,7 @@
 ## Verification
 
 - Focus one mock test: `cargo test --locked --test operations orders -- --exact`. CI runs `cargo test --locked --workspace`; `just test` skips `fixtures/order-sync`.
-- `just validate` rebuilds `plugin.wasm` and runs `check.py` (Python 3.11+). CI uses Rust 1.99.0 with `wasm32-unknown-unknown`, `wasm-tools` 1.264.0 and a `wormation-server` newer than v0.77.0 for OAuth 1.0a. Set `WORMATION_SERVER` to the CLI path if unavailable on `PATH` or at `../wormation/target/debug/wormation-server`.
+- `just validate` rebuilds `plugin.wasm` and runs `check.py` (Python 3.11+). CI uses Rust 1.99.0 with `wasm32-unknown-unknown`, `wasm-tools` 1.264.0 and a `wormation-server` v0.78.0 or later for OAuth 1.0a. Set `WORMATION_SERVER` to the CLI path if unavailable on `PATH` or at `../wormation/target/debug/wormation-server`.
 - Offline host checks expect HTTP denial for valid requests and match stderr fragments for invalid settings. Check `check.py` when changing errors. Native tests cover HTTP behavior.
 
 ## Packaging

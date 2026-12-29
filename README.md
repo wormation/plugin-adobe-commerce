@@ -11,7 +11,7 @@ Orders**. Choose an **Operation**. The original `adobecommerce.api` node
 remains available as **All operations (legacy)** for existing configurations.
 
 The package includes all three connection types. Version 4.1 requires a Wormation
-release **newer than 0.77.0** on the server and all workers with plugin protocol
+release **0.78.0 or later** on the server and all workers with plugin protocol
 **0.3.0** active.
 
 ### Choose values from the shop
@@ -323,6 +323,7 @@ depends on the data. Use smaller batches if a run reports `all fuel consumed`.
 | Connection refused or domain blocked | Check the HTTPS origin, certificate chain, network rules and approved connection type. Use the final URL without a redirect. |
 | HTTP 401 or 403 | Check the integration's resource permissions and token validity. A store-views test alone cannot establish access to orders or products. For SaaS, check the instance ID, IMS host approval and Developer Console roles. Try an allowed read. |
 | OAuth 1.0a: HTTP 400 or 401 | Check the four values, that the integration is active, the signature method and the clocks of worker and shop. A proxy must not change the scheme, host or path. Current shops answer 400 to HMAC-SHA1. In a **Custom REST** query, number 11 or more filter groups, filters or sort orders from 10: Magento rejects the signature if one- and two-digit indexes are mixed. The **Filters** and **Sort** settings do this for you. |
+| HTTP 414 on a long search | The URL exceeds the web server's limit. Split the search into several smaller ones. OAuth 1.0a reaches the limit sooner because signed URLs encode brackets: with Apache's defaults, a test shop accepted 33 filter groups and rejected 36. |
 | No match, ambiguous order or HTTP 404 | Check store scope, case-sensitive SKU and ID mode. Preserve leading zeros on increment IDs. Compare the route with the shop's REST schema: B2B, imports, webhooks and events need specific modules or editions. |
 | HTTP 429 or 503 | Respect the service's retry interval or wait for recovery. Reduce parallel reads. Check order, shipment or payment state before any manual retry of a write. |
 | Large response, request limit or timeout | Request fewer fields; keep `items` and `total_count` for searches. Lower **Page size** for a large page. Lower **Maximum items** or process individual pages in separate runs for a large result. |
@@ -554,11 +555,11 @@ E2E_PROVIDER_BUNDLES="$PWD/../_plugins/plugin-adobe-commerce/target/shared" just
 Prerequisites: Rust 1.99 with `rustup target add wasm32-unknown-unknown`,
 `cargo install wasm-tools --version 1.264.0 --locked`, Python 3.11+, and
 `wormation-server` on `PATH` (or `WORMATION_SERVER=/abs/path/to/wormation-server`).
-Both guests use [Wormation Plugin SDK 0.8.0](https://crates.io/crates/wormation-plugin-sdk/0.8.0).
+Both guests use [Wormation Plugin SDK 0.13.0](https://crates.io/crates/wormation-plugin-sdk/0.13.0).
 Commerce uses `guest-v3` and `forms` with WIT `wormation:node@0.3.0`.
 The independent order-sync fixture stays on `guest` and `wormation:node@0.2.0`.
 The native schema test validates the full operation catalogue before packing.
-Use a `wormation-server` newer than v0.77.0 for packaging and checks.
+Use `wormation-server` v0.78.0 or later for packaging and checks.
 Before tagging, update the node type in `smoke.json` with the release version
 and SHA-256 of `plugin.wasm` built with the CI toolchain. The tag check verifies
 the pin. A different component build requires its own pin for a local import.
