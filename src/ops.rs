@@ -109,10 +109,11 @@ impl Settings {
             kind,
             fields,
         } = connection(config)?;
-        // The connection type decides the platform: `paas` (access token) or
-        // `saas` (OAuth via Adobe IMS). A `platform` field is accepted as well.
+        // The connection type decides the platform: `paas` (access token) and
+        // `oauth1` (requests signed by the host) for shops or `saas` (OAuth via
+        // Adobe IMS). A `platform` field is accepted as well.
         let platform = match kind.or(setting_str(fields, "platform")?) {
-            None | Some("paas") => Platform::Paas,
+            None | Some("paas" | "oauth1") => Platform::Paas,
             Some("saas") => Platform::Saas,
             Some(other) => {
                 return Err(Error::Config(format!(

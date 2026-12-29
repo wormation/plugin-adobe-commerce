@@ -10,8 +10,9 @@ one of 24 resources, such as **Adobe Commerce: Products** or **Adobe Commerce:
 Orders**. Choose an **Operation**. The original `adobecommerce.api` node
 remains available as **All operations (legacy)** for existing configurations.
 
-The package includes both connection types. Version 3.1 requires Wormation
-**0.67.0+** on the server and all workers with plugin protocol **0.3.0** active.
+The package includes all three connection types. Version 4.1 requires a Wormation
+release **newer than 0.77.0** on the server and all workers with plugin protocol
+**0.3.0** active.
 
 ### Choose values from the shop
 
@@ -244,7 +245,7 @@ installed modules and permissions, especially on SaaS.
 ## Authentication and connections
 
 Shop hosts come from the selected connection. Only SaaS needs the fixed
-Adobe IMS host. The node's credential picker offers two connection types, like
+Adobe IMS host. The node's credential picker offers three connection types, like
 mage-remote-run connection profiles:
 
 **Adobe Commerce connection (access token)** – Magento Open Source, Mage-OS,
@@ -256,15 +257,27 @@ Adobe Commerce on-premises and Cloud PaaS (`<url>/rest[/<store>]/V1/…`):
 | **Access token** | An integration access token (requires *Stores → Configuration → Services → OAuth → Consumer Settings → Allow OAuth Access Tokens to be used as standalone Bearer tokens*) or an admin token, sent as Bearer. |
 | **Store code** | Optional store scope such as `default` or `all`. |
 
-**Test connection** runs `GET /rest/V1/store/storeViews`.
+**Adobe Commerce integration (OAuth 1.0a)** – the same shops and routes, without
+allowing access tokens as standalone Bearer tokens:
+
+| Field | Meaning |
+|---|---|
+| **Shop URL**, **Store code** | As above. |
+| **Consumer key**, **Consumer secret**, **Access token**, **Access token secret** | Magento shows all four when you activate the integration under *System → Integrations*. |
+| **Signature method** | Keep **HMAC-SHA256**. Choose **HMAC-SHA1** only for Magento 2.4.3 and older if needed. |
+
+The Wormation worker signs each request. The plugin never receives the three
+secrets. To change the shop URL or the consumer key, enter all three again.
+
+**Test connection** runs `GET /rest/V1/store/storeViews` for both shop types.
 
 For **Purchase order carts** on Adobe Commerce B2B, use a separate access-token
 connection with a short-lived customer token for the buyer. These routes use
 Magento's `self` permission. Enter the purchase order's **quote ID** as the cart
 ID and the buyer's saved customer address ID for shipping estimates. Verify
 access with `purchaseOrderCart.totals`; the store-views connection test can
-return 401 for a buyer. The plugin sends bearer tokens. A successful signed
-OAuth 1.0a request alone does not establish standalone bearer access.
+return 401 for a buyer. An OAuth 1.0a integration cannot replace the buyer's
+customer token.
 
 **Adobe Commerce as a Cloud Service (OAuth)** – SaaS (`<url>/<tenant>/V1/…`):
 
@@ -286,11 +299,7 @@ Service URL and public fields; Wormation keeps tokens and secrets and sends
 them only to the connection's Service URL (or the token URL). To move a
 connection to another shop, change its URL and enter the secret again.
 
-### Not supported
-
-OAuth 1.0a request signing (mage-remote-run's `oauth1` method) needs the
-consumer and token secrets inside the plugin; Wormation keeps secrets on the
-host.
+### Directory plugins and limits
 
 For a **directory plugin** (`WORMATION_PLUGIN_DIR`, all tenants), copy
 `plugin.wasm` to the plugin directory of the server and every worker and allow
@@ -313,6 +322,7 @@ depends on the data. Use smaller batches if a run reports `all fuel consumed`.
 |---|---|
 | Connection refused or domain blocked | Check the HTTPS origin, certificate chain, network rules and approved connection type. Use the final URL without a redirect. |
 | HTTP 401 or 403 | Check the integration's resource permissions and token validity. A store-views test alone cannot establish access to orders or products. For SaaS, check the instance ID, IMS host approval and Developer Console roles. Try an allowed read. |
+| OAuth 1.0a: HTTP 400 or 401 | Check the four values, that the integration is active, the signature method and the clocks of worker and shop. A proxy must not change the scheme, host or path. Current shops answer 400 to HMAC-SHA1. In a **Custom REST** query, number 11 or more filter groups, filters or sort orders from 10: Magento rejects the signature if one- and two-digit indexes are mixed. The **Filters** and **Sort** settings do this for you. |
 | No match, ambiguous order or HTTP 404 | Check store scope, case-sensitive SKU and ID mode. Preserve leading zeros on increment IDs. Compare the route with the shop's REST schema: B2B, imports, webhooks and events need specific modules or editions. |
 | HTTP 429 or 503 | Respect the service's retry interval or wait for recovery. Reduce parallel reads. Check order, shipment or payment state before any manual retry of a write. |
 | Large response, request limit or timeout | Request fewer fields; keep `items` and `total_count` for searches. Lower **Page size** for a large page. Lower **Maximum items** or process individual pages in separate runs for a large result. |
@@ -321,6 +331,11 @@ depends on the data. Use smaller batches if a run reports `all fuel consumed`.
 | Shipment fails without a comment on v3.0.0 | Check for an existing shipment first. Upgrade the draft or provide a comment. A blank comment is omitted starting in v3.1.0. |
 
 ## Install
+
+**Upgrading to v4.1.0:** Upgrade the Wormation server and all workers first. An
+older worker prevents activation. Approve the new OAuth 1.0a connection type.
+Existing access-token and SaaS connections keep working. Remove this version
+before rolling Wormation back to 0.77.0 or older.
 
 **Upgrading from v3.1.0 to v4.0.0 (breaking):** Keep v3 enabled for pinned
 flows and queued runs. Before upgrading a draft, remove or redesign steps that
@@ -543,7 +558,7 @@ Both guests use [Wormation Plugin SDK 0.8.0](https://crates.io/crates/wormation-
 Commerce uses `guest-v3` and `forms` with WIT `wormation:node@0.3.0`.
 The independent order-sync fixture stays on `guest` and `wormation:node@0.2.0`.
 The native schema test validates the full operation catalogue before packing.
-Use `wormation-server` v0.67.0 or later for packaging and checks.
+Use a `wormation-server` newer than v0.77.0 for packaging and checks.
 Before tagging, update the node type in `smoke.json` with the release version
 and SHA-256 of `plugin.wasm` built with the CI toolchain. The tag check verifies
 the pin. A different component build requires its own pin for a local import.

@@ -9,7 +9,7 @@
     {
       "id": "products",
       "name": "List demo products",
-      "type": "tenantpkg.adobe-commerce.adobecommerce.product@4.0.1:85db7def0e9010d658f0a424ac0ee1bfad719aa2d3b8421ce52f063104befced",
+      "type": "tenantpkg.adobe-commerce.adobecommerce.product@4.1.0:85db7def0e9010d658f0a424ac0ee1bfad719aa2d3b8421ce52f063104befced",
       "x": 300,
       "configJson": "{\"resource\":\"product\",\"operation\":\"product.list\",\"filters\":\"sku~DEMO-*\",\"sort\":\"price:ASC,sku:ASC\",\"fields\":\"items[sku,name,price],total_count\",\"pageSize\":5,\"returnAll\":true,\"limit\":25}"
     },

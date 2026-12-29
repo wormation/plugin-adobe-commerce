@@ -1,5 +1,5 @@
 id = "adobe-commerce"
-version = "4.0.1"
+version = "4.1.0"
 kinds = ["adobecommerce.api", "adobecommerce.product", "adobecommerce.attribute", "adobecommerce.category", "adobecommerce.inventory", "adobecommerce.customer", "adobecommerce.cart", "adobecommerce.order", "adobecommerce.invoice", "adobecommerce.creditmemo", "adobecommerce.shipment", "adobecommerce.transaction", "adobecommerce.company", "adobecommerce.purchaseordercart", "adobecommerce.website", "adobecommerce.store", "adobecommerce.storegroup", "adobecommerce.storeview", "adobecommerce.directory", "adobecommerce.taxclass", "adobecommerce.import", "adobecommerce.webhook", "adobecommerce.event", "adobecommerce.connection", "adobecommerce.rest"]
 hosts = ["ims-na1.adobelogin.com"]
 hosts_from_credentials = true
@@ -119,6 +119,25 @@ fields = [
 auth = { kind = "bearer", token = "token" }
 
 [[credential_types]]
+id = "oauth1"
+label = "Adobe Commerce integration (OAuth 1.0a)"
+expose = true
+test_path = "/rest/V1/store/storeViews"
+service_url = { label = "Shop URL", path = true, description = "The shop's base URL, including a subdirectory if the shop has one. The plugin calls <Shop URL>/rest/V1/…", placeholder = "https://shop.example.com" }
+fields = [
+  { name = "consumer_key", label = "Consumer key", secret = false, description = "Magento shows all four values when you activate the integration under System → Integrations." },
+  { name = "consumer_secret", label = "Consumer secret", secret = true },
+  { name = "access_token", label = "Access token", secret = true },
+  { name = "token_secret", label = "Access token secret", secret = true },
+  { name = "signature_method", label = "Signature method", secret = false, default = "HMAC-SHA256", options = [
+    { value = "HMAC-SHA256", label = "HMAC-SHA256 (recommended)" },
+    { value = "HMAC-SHA1", label = "HMAC-SHA1 (Magento 2.4.3 and older)" },
+  ] },
+  { name = "store_code", label = "Store code", secret = false, required = false, placeholder = "default", description = "Optional store view code for store-scoped requests, or 'all'." },
+]
+auth = { kind = "oauth1", consumer_key = "consumer_key", consumer_secret = "consumer_secret", token = "access_token", token_secret = "token_secret", signature_method = "signature_method" }
+
+[[credential_types]]
 id = "saas"
 label = "Adobe Commerce as a Cloud Service (OAuth)"
 expose = true
@@ -131,6 +150,11 @@ auth = { kind = "oauth2_client_credentials", client_id = "client_id", client_sec
 
 [[credential_bindings]]
 type = "paas"
+kinds = ["adobecommerce.api", "adobecommerce.product", "adobecommerce.attribute", "adobecommerce.category", "adobecommerce.inventory", "adobecommerce.customer", "adobecommerce.cart", "adobecommerce.order", "adobecommerce.invoice", "adobecommerce.creditmemo", "adobecommerce.shipment", "adobecommerce.transaction", "adobecommerce.company", "adobecommerce.purchaseordercart", "adobecommerce.website", "adobecommerce.store", "adobecommerce.storegroup", "adobecommerce.storeview", "adobecommerce.directory", "adobecommerce.taxclass", "adobecommerce.import", "adobecommerce.webhook", "adobecommerce.event", "adobecommerce.connection", "adobecommerce.rest"]
+required = true
+
+[[credential_bindings]]
+type = "oauth1"
 kinds = ["adobecommerce.api", "adobecommerce.product", "adobecommerce.attribute", "adobecommerce.category", "adobecommerce.inventory", "adobecommerce.customer", "adobecommerce.cart", "adobecommerce.order", "adobecommerce.invoice", "adobecommerce.creditmemo", "adobecommerce.shipment", "adobecommerce.transaction", "adobecommerce.company", "adobecommerce.purchaseordercart", "adobecommerce.website", "adobecommerce.store", "adobecommerce.storegroup", "adobecommerce.storeview", "adobecommerce.directory", "adobecommerce.taxclass", "adobecommerce.import", "adobecommerce.webhook", "adobecommerce.event", "adobecommerce.connection", "adobecommerce.rest"]
 required = true
 

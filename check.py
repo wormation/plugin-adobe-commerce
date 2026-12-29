@@ -64,17 +64,30 @@ with tempfile.TemporaryDirectory() as tmp:
     assert sorted(source["kinds"]) == manifest["kinds"]
     assert manifest["credential_bindings"] == [
         {"type": name, "kinds": source["kinds"], "required": True}
-        for name in ("paas", "saas")
+        for name in ("paas", "oauth1", "saas")
     ]
     assert manifest["credential_types"] == source["credential_types"]
-    paas, saas = manifest["credential_types"]
+    paas, oauth1, saas = manifest["credential_types"]
     assert paas["id"] == "paas" and paas["auth"] == {"kind": "bearer", "token": "token"}
+    assert oauth1["id"] == "oauth1" and oauth1["auth"] == {
+        "kind": "oauth1", "consumer_key": "consumer_key", "consumer_secret": "consumer_secret",
+        "token": "access_token", "token_secret": "token_secret", "signature_method": "signature_method",
+    }
+    # Both shop connections share one declaration and one approval per lookup.
+    forms = component.read_bytes()
+    assert b'"connection":["paas","oauth1"]' in forms and b'"connection":"paas"' not in forms
     assert saas["id"] == "saas" and saas["auth"]["kind"] == "oauth2_client_credentials"
     assert saas["auth"]["token_url"] == "https://ims-na1.adobelogin.com/ims/token/v3"
-    for contract, secret in [(paas, "token"), (saas, "client_secret")]:
+    for contract, secrets in [
+        (paas, ["token"]),
+        (oauth1, ["consumer_secret", "access_token", "token_secret"]),
+        (saas, ["client_secret"]),
+    ]:
         assert contract["expose"] is True
-        assert [f["name"] for f in contract["fields"] if f.get("secret")] == [secret]
-        assert all("default" not in f for f in contract["fields"])
+        assert [f["name"] for f in contract["fields"] if f.get("secret")] == secrets
+        assert {f["name"]: f["default"] for f in contract["fields"] if "default" in f} == (
+            {"signature_method": "HMAC-SHA256"} if contract is oauth1 else {}
+        )
     assert manifest["icon"] == "plugin:commerce" and "<svg" in manifest["icons"]["commerce"], manifest
 
     def write_json(name, value):

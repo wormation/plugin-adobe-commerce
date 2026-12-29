@@ -191,6 +191,9 @@ impl Criteria {
         });
     }
 
+    /// Uses indexes of equal width. Magento sorts decoded parameter names when
+    /// it checks an OAuth 1.0a signature, RFC 5849 sorts the encoded names. The
+    /// orders differ if `[1]` and `[10]` occur together.
     pub fn to_params(&self) -> Vec<(String, String)> {
         let mut params = Vec::new();
         if let Some(page) = self.page {
@@ -199,8 +202,8 @@ impl Criteria {
         if let Some(size) = self.page_size {
             params.push(("searchCriteria[pageSize]".to_owned(), size.to_string()));
         }
-        for (group_index, group) in self.groups.iter().enumerate() {
-            for (filter_index, filter) in group.iter().enumerate() {
+        for (group_index, group) in (first_index(self.groups.len())..).zip(&self.groups) {
+            for (filter_index, filter) in (first_index(group.len())..).zip(group) {
                 let prefix = format!(
                     "searchCriteria[filter_groups][{group_index}][filters][{filter_index}]"
                 );
@@ -212,7 +215,7 @@ impl Criteria {
                 ));
             }
         }
-        for (index, sort) in self.sorts.iter().enumerate() {
+        for (index, sort) in (first_index(self.sorts.len())..).zip(&self.sorts) {
             params.push((
                 format!("searchCriteria[sortOrders][{index}][field]"),
                 sort.field.clone(),
@@ -224,6 +227,17 @@ impl Criteria {
         }
         params
     }
+}
+
+/// The first of `len` consecutive indexes with the same number of digits:
+/// 0 for up to 10 entries, 10 for up to 90, 100 for up to 900.
+fn first_index(len: usize) -> usize {
+    let (mut first, mut end) = (0, 10);
+    while len > end - first {
+        first = end;
+        end *= 10;
+    }
+    first
 }
 
 fn js_string(value: Option<&Value>) -> String {
@@ -400,6 +414,34 @@ mod tests {
         assert_eq!(parse_filter("a b=c"), None);
         assert_eq!(parse_filter("a:=x"), None);
         assert!(parse_filter_groups("status=pending\nnope").is_err());
+    }
+
+    #[test]
+    fn long_searches_sort_alike_encoded_and_decoded() {
+        for (len, first) in [(0, 0), (10, 0), (11, 10), (90, 10), (91, 100), (900, 100)] {
+            assert_eq!(first_index(len), first, "{len}");
+        }
+        for len in [1, 10, 11, 12, 90, 91] {
+            let lines = vec!["id>1"; len];
+            let mut criteria = Criteria {
+                groups: parse_filter_groups(&lines.join("\n")).unwrap(),
+                sorts: parse_sort(&vec!["id"; len].join(",")).unwrap(),
+                ..Criteria::default()
+            };
+            criteria
+                .groups
+                .extend(parse_filter_groups(&lines.join("||")).unwrap());
+            let mut decoded: Vec<_> = criteria.to_params().into_iter().map(|(k, _)| k).collect();
+            let encode = |k: &String| k.replace('[', "%5B").replace(']', "%5D");
+            decoded.sort();
+            let mut encoded: Vec<_> = decoded.iter().map(encode).collect();
+            encoded.sort();
+            assert_eq!(
+                encoded,
+                decoded.iter().map(encode).collect::<Vec<_>>(),
+                "{len}"
+            );
+        }
     }
 
     #[test]

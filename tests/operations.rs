@@ -2372,6 +2372,32 @@ fn execute_once_and_platforms() {
     ops::execute(&cfg, &[], &mut paas).unwrap();
     assert_eq!(paas.0, ["https://example.com/shop/rest/V1/modules"]);
 
+    // OAuth 1.0a uses the same shop routes. The host adds the signature.
+    struct Shop(Vec<Request>);
+    impl Transport for Shop {
+        fn fetch(&mut self, request: Request) -> Result<Response, String> {
+            self.0.push(request);
+            Ok(Response {
+                status: 200,
+                body: b"[]".to_vec(),
+            })
+        }
+    }
+    let mut shop = Shop(vec![]);
+    let cfg = config(
+        "module.list",
+        json!({"credential": {"type": "oauth1", "origin": "https://example.com", "url": "https://example.com/shop",
+            "fields": {"consumer_key": "key", "signature_method": "HMAC-SHA256", "store_code": "de"}}}),
+    );
+    ops::execute(&cfg, &[], &mut shop).unwrap();
+    assert_eq!(shop.0[0].url, "https://example.com/shop/rest/de/V1/modules");
+    assert!(
+        shop.0[0]
+            .headers
+            .iter()
+            .all(|(name, _)| !name.eq_ignore_ascii_case("authorization"))
+    );
+
     // The Admin URL host is rejected with the matching REST endpoint host.
     let cfg = config(
         "module.list",
