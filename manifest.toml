@@ -108,7 +108,7 @@ requires = ["http", "dependent-choices", "choices:paas_scopeCode_store_storeView
 
 [[credential_types]]
 id = "paas"
-label = "Adobe Commerce / Magento (Access token)"
+label = "Adobe Commerce / Magento / Mage-OS (Access token)"
 expose = true
 test_path = "/rest/V1/store/storeViews"
 service_url = { label = "Shop URL", path = true, description = "The shop's base URL, including a subdirectory if the shop has one. The plugin calls <Shop URL>/rest/V1/…", placeholder = "https://shop.example.com" }
@@ -120,7 +120,7 @@ auth = { kind = "bearer", token = "token" }
 
 [[credential_types]]
 id = "oauth1"
-label = "Adobe Commerce / Magento (OAuth 1.0a)"
+label = "Adobe Commerce / Magento / Mage-OS (OAuth 1.0a)"
 expose = true
 test_path = "/rest/V1/store/storeViews"
 service_url = { label = "Shop URL", path = true, description = "The shop's base URL, including a subdirectory if the shop has one. The plugin calls <Shop URL>/rest/V1/…", placeholder = "https://shop.example.com" }
