@@ -248,7 +248,7 @@ Shop hosts come from the selected connection. Only SaaS needs the fixed
 Adobe IMS host. The node's credential picker offers three connection types, like
 mage-remote-run connection profiles:
 
-**Adobe Commerce connection (access token)** – Magento Open Source, Mage-OS,
+**Adobe Commerce / Magento (Access token)** – Magento Open Source, Mage-OS,
 Adobe Commerce on-premises and Cloud PaaS (`<url>/rest[/<store>]/V1/…`):
 
 | Field | Meaning |
@@ -257,7 +257,7 @@ Adobe Commerce on-premises and Cloud PaaS (`<url>/rest[/<store>]/V1/…`):
 | **Access token** | An integration access token (requires *Stores → Configuration → Services → OAuth → Consumer Settings → Allow OAuth Access Tokens to be used as standalone Bearer tokens*) or an admin token, sent as Bearer. |
 | **Store code** | Optional store scope such as `default` or `all`. |
 
-**Adobe Commerce integration (OAuth 1.0a)** – the same shops and routes, without
+**Adobe Commerce / Magento (OAuth 1.0a)** – the same shops and routes, without
 allowing access tokens as standalone Bearer tokens:
 
 | Field | Meaning |
@@ -279,7 +279,7 @@ access with `purchaseOrderCart.totals`; the store-views connection test can
 return 401 for a buyer. An OAuth 1.0a integration cannot replace the buyer's
 customer token.
 
-**Adobe Commerce as a Cloud Service (OAuth)** – SaaS (`<url>/<tenant>/V1/…`):
+**Adobe Commerce as a Cloud Service (OAuth 2.0)** – SaaS (`<url>/<tenant>/V1/…`):
 
 | Field | Meaning |
 |---|---|

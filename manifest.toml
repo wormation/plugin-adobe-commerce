@@ -108,7 +108,7 @@ requires = ["http", "dependent-choices", "choices:paas_scopeCode_store_storeView
 
 [[credential_types]]
 id = "paas"
-label = "Adobe Commerce connection (access token)"
+label = "Adobe Commerce / Magento (Access token)"
 expose = true
 test_path = "/rest/V1/store/storeViews"
 service_url = { label = "Shop URL", path = true, description = "The shop's base URL, including a subdirectory if the shop has one. The plugin calls <Shop URL>/rest/V1/…", placeholder = "https://shop.example.com" }
@@ -120,7 +120,7 @@ auth = { kind = "bearer", token = "token" }
 
 [[credential_types]]
 id = "oauth1"
-label = "Adobe Commerce integration (OAuth 1.0a)"
+label = "Adobe Commerce / Magento (OAuth 1.0a)"
 expose = true
 test_path = "/rest/V1/store/storeViews"
 service_url = { label = "Shop URL", path = true, description = "The shop's base URL, including a subdirectory if the shop has one. The plugin calls <Shop URL>/rest/V1/…", placeholder = "https://shop.example.com" }
@@ -139,7 +139,7 @@ auth = { kind = "oauth1", consumer_key = "consumer_key", consumer_secret = "cons
 
 [[credential_types]]
 id = "saas"
-label = "Adobe Commerce as a Cloud Service (OAuth)"
+label = "Adobe Commerce as a Cloud Service (OAuth 2.0)"
 expose = true
 service_url = { label = "REST endpoint", path = true, description = "Copy the REST endpoint from the instance details in Commerce Cloud Manager; it ends with your Instance ID.", placeholder = "https://na1.api.commerce.adobe.com/<instance-id>" }
 fields = [
